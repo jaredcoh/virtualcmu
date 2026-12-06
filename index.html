@@ -838,6 +838,22 @@ if (stadiumField) { const P = bilin(stadiumField.Q), yel = new THREE.MeshStandar
         mats[k].push(mm); circles.push([x, z, 1.1]); } }
     parts.forEach((p, i) => { if (!mats[i].length) return; const im = new THREE.InstancedMesh(p.ge, p.mat, mats[i].length); mats[i].forEach((m, j) => im.setMatrixAt(j, m)); im.castShadow = true; im.receiveShadow = true; scene.add(im); });
     window.__cars = mats.map((m) => m.length); } }
+// Park benches and trash cans (Quaternius via Poly Pizza, CC0) along the footpaths, on the side opposite the lamp posts
+{ const loader = new GLTFLoader(), inB = (x, z) => data.buildings.some((b) => inPoly(x, z, b.outer)), r = rnd(31);
+  const prep = async (file, len, axis) => { try { const gl = await loader.loadAsync('models/' + file); gl.scene.updateMatrixWorld(true); const items = []; const box = new THREE.Box3().setFromObject(gl.scene), sz = box.getSize(new THREE.Vector3());
+      const k = len / (axis === 'x' ? Math.max(sz.x, sz.z) : sz.y), swap = axis === 'x' && sz.z > sz.x, c = box.getCenter(new THREE.Vector3());
+      gl.scene.traverse((o) => { if (!o.isMesh) return; const ge = o.geometry.clone().applyMatrix4(o.matrixWorld).translate(-c.x, -box.min.y, -c.z); if (swap) ge.rotateY(Math.PI / 2); ge.scale(k, k, k); items.push({ ge, mat: o.material }); }); return items; } catch (e) { console.warn('model', file, e); return null; } };
+  const kinds = { bench: await prep('bench1.glb', 1.8, 'x'), bench2: await prep('bench2.glb', 1.8, 'x'), bin: await prep('trash-large.glb', 1.0, 'y'), bin2: await prep('trash-small.glb', 0.8, 'y') }, mats = { bench: [], bench2: [], bin: [], bin2: [] };
+  const V = new THREE.Vector3(0, 1, 0);
+  for (const rd of data.roads) if (rd.k === 'footway' || rd.k === 'pedestrian') { let acc = r() * 20;
+    for (let i = 0; i < rd.p.length - 1; i++) { const [ax, az] = rd.p[i], [bx, bz] = rd.p[i + 1], L = Math.hypot(bx - ax, bz - az); if (!L) continue; const tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz, nz = tx;
+      for (let d = 50 - acc; d < L; d += 50) { const bench = r() < 0.7, side = bench ? -1 : 1, off = rd.w / 2 + (bench ? 0.9 : 1.2), x = ax + tx * d + nx * off * side, z = az + tz * d + nz * off * side;
+        if (inB(x, z) || (data.bridges || []).some((br) => br.p.some((q) => Math.hypot(q[0] - x, q[1] - z) < 6))) continue;
+        const key = bench ? (r() < 0.5 ? 'bench' : 'bench2') : (r() < 0.5 ? 'bin' : 'bin2'); // benches face the path
+        mats[key].push(new THREE.Matrix4().compose(new THREE.Vector3(x, groundAt(x, z), z), new THREE.Quaternion().setFromAxisAngle(V, bench ? Math.atan2(nx * side, nz * side) : r() * 6.28), new THREE.Vector3(1, 1, 1))); circles.push([x, z, bench ? 0.9 : 0.35]); }
+      acc = (acc + L) % 50; } }
+  for (const k of Object.keys(kinds)) if (kinds[k] && mats[k].length) for (const it of kinds[k]) { const im = new THREE.InstancedMesh(it.ge, it.mat, mats[k].length); mats[k].forEach((m, j) => im.setMatrixAt(j, m)); im.castShadow = true; im.receiveShadow = true; scene.add(im); }
+  window.__furniture = Object.fromEntries(Object.entries(mats).map(([k, v]) => [k, v.length])); }
 function collide(p, rad) {
   for (const c of colliders) {
     if (p.x < c.x0 - rad || p.x > c.x1 + rad || p.z < c.z0 - rad || p.z > c.z1 + rad) continue;
