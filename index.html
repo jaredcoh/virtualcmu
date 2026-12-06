@@ -62,6 +62,10 @@
   #issues .item .t{flex:1;min-width:0;word-wrap:break-word}
   #issues .ok{color:#8fd19e}#issues .err{color:#f0a0a0}
   #issues .item .x{float:right;margin:0 0 0 6px;padding:1px 7px}
+  #issues .kinds{display:flex;gap:0;margin:6px 0}#issues .kinds button{flex:1;margin:0;border-radius:0}#issues .kinds button:first-child{border-radius:6px 0 0 6px}#issues .kinds button:last-child{border-radius:0 6px 6px 0}
+  #issues .photos{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}#issues .photos .ph{position:relative}#issues .photos img{width:64px;height:48px;object-fit:cover;border-radius:4px;display:block}
+  #issues .photos .ph button{position:absolute;top:-6px;right:-10px;padding:0 5px;font-size:11px;margin:0}
+  #issues .item .pcount{color:#a4a4ae;font-size:11px}
   #pickHint{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:7;background:#1e468c;color:#fff;padding:7px 14px;border-radius:8px;font-size:14px;display:none}
   #hud details{margin-top:6px}#hud summary{cursor:pointer;color:#ddd;font-size:12px}#hud details p,#hud details li{color:#b9b9c2;font-size:11.5px}#hud details ul{columns:2;padding-left:16px;margin:4px 0;max-height:180px;overflow:auto}#hud details h2{font-size:12.5px;color:#eee;margin:6px 0 2px}
   #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#123;font-size:18px}
@@ -77,9 +81,11 @@
   <div class="row">
     <button id="mWalk" class="on">Walk (person)</button>
     <button id="mOrbit">Fly camera</button>
+    <button id="mSkate" title="Moon skates: much faster than sprinting, with floaty low-gravity jumps (M)">Moon skates</button>
   </div>
   <div class="row">
     <select id="views"></select>
+    <select id="tele" aria-label="Teleport me to a building"></select>
   </div>
   <div class="muted" id="help"></div>
   <div class="muted" style="margin-top:6px">Map data © OpenStreetMap contributors. Terrain: AWS Terrain Tiles. Heights: USGS 3DEP lidar.</div>
@@ -98,8 +104,9 @@
 <button id="issueBtn" title="Report something that looks wrong in the model">Something wrong?<span class="n" id="issueN" style="display:none"></span></button>
 <div id="pickHint">Click the spot that looks wrong (Esc to cancel)</div>
 <div id="issues" role="dialog" aria-label="Report something wrong">
-  <h2>Something wrong?</h2>
-  <div class="muted">Each report is sent to the model’s issue list with a screenshot of this view, where the camera is and which way it faces, and the building in view, so it can be reproduced and fixed. No personal information is collected.</div>
+  <h2 id="issTitle">Something wrong?</h2>
+  <div class="kinds" role="tablist"><button id="kBug" class="on" role="tab">Something wrong</button><button id="kFeat" role="tab">Feature request</button></div>
+  <div class="muted" id="issIntro">Each report is sent to the model’s issue list with a screenshot of this view, where the camera is and which way it faces, and the building in view, so it can be reproduced and fixed. You can add your own photos too. No personal information is collected.</div>
   <input id="issWeb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
   <select id="issCat">
     <option>Building shape or height</option><option>Facade, windows or materials</option><option>Roof or rooftop</option>
@@ -108,6 +115,8 @@
   </select>
   <textarea id="issNote" placeholder="What looks wrong, and what should it look like? (e.g. 'the entrance faces the wrong street; it should face Forbes')"></textarea>
   <div><button id="issPick">Mark the spot</button><span class="muted" id="issSpot">optional: click the problem in the view</span></div>
+  <div><button id="issPhotoBtn">Add photos</button><span class="muted">optional: up to 3, e.g. what it really looks like</span><input id="issPhoto" type="file" accept="image/*" multiple style="display:none"></div>
+  <div class="photos" id="issPhotos"></div>
   <div><button class="primary" id="issAdd">Send report</button><button id="issClose">Close</button></div>
   <div id="issList"></div>
   <div id="issExport" style="display:none;margin-top:6px"><button class="primary" id="issDl">Download JSON</button><button id="issCopy">Copy JSON</button><button id="issClear">Clear list</button></div>
@@ -415,6 +424,7 @@ const STYLES = {
   cfa: { brick: true, wall: '#ebe2ca', mortar: '#e2d8bf', bayW: 4.6, floorH: 6.2, win: { w: 0.36, h: 0.36, y: 0.38, cols: 2, rows: 1, frame: '#f1ece0', frameW: 5, glass: '#2c3236', glassTop: '#5d666b', sill: '#efe8d6' }, gf: { w: 0.6, h: 0.84, y: 0.0, arch: true, cols: 1, rows: 1, frame: '#efe7d3', frameW: 10, glass: '#5a4d40', glassTop: '#94816c' }, roof: 'hip', roofColor: '#b6b9b5', cornice: '#ece4cf', corniceH: 1.1, corniceOut: 1.0, corniceRibs: true }, // photos: cream terra-cotta and stone, light gray low metal roof, small square upper windows
   tepper: { brick: true, wall: '#d6c29b', mortar: '#cdbb97', bayW: 4.2, floorH: 4.3, win: { w: 0.42, h: 0.58, y: 0.22, cols: 2, rows: 1, frame: '#7d8286', frameW: 4, mullW: 3, glass: '#2f4250', glassTop: '#90a8b8' }, roof: 'flat', roofColor: '#afada7', cornice: '#c9c2b3', corniceH: 0.7, corniceOut: 0.2, accent: { maxLen: 16, style: 'curtain' } },
   curtain: { brick: false, wall: '#8fa6ad', bayW: 1.6, floorH: 4.3, win: { w: 0.94, h: 0.94, y: 0.03, cols: 1, rows: 3, frame: '#5f6e74', frameW: 4, mullW: 2, glass: '#3f7480', glassTop: '#c3e0e6' }, roof: 'flat', roofColor: '#afada7', cornice: '#cfd6d9' },
+  donner: { brick: false, wall: '#d3d5d1', bayW: 1.7, floorH: 3.1, win: { w: 0.92, h: 0.42, y: 0.44, cols: 1, rows: 1, frame: '#e4e6e3', frameW: 3, glass: '#2c3a40', glassTop: '#7d9099', spandrel: '#3d8a80' }, roof: 'flat', roofColor: '#9a9c9a', cornice: '#e6e8e5', corniceH: 0.5, cornerPiers: '#e3e5e2' }, // Donner (report mxb3jpov, photos Yea-donner, donner-exterior-2): light gray panel grid, ribbon windows over teal spandrel panels
   warner: { brick: false, wall: '#6a6e71', bayW: 1.5, floorH: 3.7, win: { w: 0.86, h: 0.6, y: 0.3, cols: 1, rows: 1, frame: '#8c9093', frameW: 3, glass: '#2a3238', glassTop: '#6f7f8a', spandrel: '#8f9396' }, roof: 'flat', roofColor: '#989a9c', cornice: '#e7e5df', corniceH: 0.9, corniceOut: 0.2, cornerPiers: '#ecebe6' },
   whitePier: { brick: false, wall: '#e8e6e0', bayW: 6, floorH: 3.7, roof: 'flat', roofColor: '#afada7', cornice: '#e8e6e0' },
   cohonBuff: { brick: true, wall: '#d8c79f', mortar: '#ccbb94', bayW: 4.4, floorH: 5.0, win: { w: 0.46, h: 0.78, y: 0.12, cols: 2, rows: 3, frame: '#33373a', frameW: 4, mullW: 3, glass: '#2c3a44', glassTop: '#8ea3b2' }, roof: 'flat', roofColor: '#8e9396', cornice: '#3f4346', corniceH: 1.0, corniceOut: 1.6, corniceRibs: true, accent: { fn: cohonGlassEdge, style: 'cohonGlass' } },
@@ -443,7 +453,7 @@ const B = {
   'Roberts Engineering Hall': ['buffModern', 24], 'Hamburg Hall': ['nsh', 16], 'Smith Hall': ['nsh', 14], 'Cohon University Center': ['cohonBuff', 14],
   'Purnell Center for the Arts': ['purnell', 14], 'Tepper School of Business': ['tepper', 22], 'TCS Hall': ['tcs', 24], 'ANSYS Hall': ['glassBuff', 16],
   'Collaborative Innovation Center': ['glassBuff', 18], 'Scott Hall': ['scottGlass', 26], 'Hall of the Arts': ['buffHistoric', 15], 'Highmark Center': ['highmark', 20],
-  'Morewood Gardens': ['moreBrick', 25], 'Morewood E-Tower': ['moreE', 21], 'Resnik House': ['buffModern', 18], 'Donner House': ['buffModern', 16], 'West Wing': ['buffModern', 14],
+  'Morewood Gardens': ['moreBrick', 25], 'Morewood E-Tower': ['moreE', 21], 'Resnik House': ['buffModern', 18], 'Donner House': ['donner', 16], 'West Wing': ['buffModern', 14],
   'Boss House': ['buffModern', 14], 'McGill House': ['buffModern', 14], 'Scobell House': ['buffModern', 11], 'Hamerschlag House': ['buffModern', 14], 'Welch House': ['buffModern', 12], 'Henderson House': ['buffModern', 12],
   'East Campus Garage': ['garage2', 14], 'Information Networking Institute': ['buffModern', 14], 'Facilities Management Services Building': ['buffModern', 11], 'Tartans Pavilion': ['glassBuff', 7],
   'Park Mansions': ['redBrick', 32], 'Alumni House': ['house', 9], 'Bramer House': ['house', 9], 'Forbes Beeler Apartments': ['tepper', 16],
@@ -596,7 +606,7 @@ for (const b of [...data.buildings].sort((p, q) => (q.tags.name ? 1 : 0) - (p.ta
   if (gwalls) g2.add(gwalls); if (m.f2wall && f2Top > gfTop) g2.add(new THREE.Mesh(wallGeom([outer, ...holes], gfTop, f2Top, gmean, s.bayW, s.floorH), m.f2wall));
   if (wallBottom !== f2Top) { // recessed glass base, concrete soffit and columns (stilts)
     const pil = s.pilotis, inner = offsetRing(outer, pil.inset);
-    if (area(inner) * area(outer) > 0) g2.add(new THREE.Mesh(wallGeom([inner], y0, baseTop, gmin, 3, 4), pil.mat === 'buff' ? arcadeMat : baseGlassMat));
+    if (area(inner) * area(outer) > 0) { g2.add(new THREE.Mesh(wallGeom([inner], y0, baseTop, gmin, 3, 4), pil.mat === 'buff' ? arcadeMat : baseGlassMat)); b.arcade = { inner, cols: [], r: (pil.square ? (pil.size || 1.1) * 0.6 : pil.r || 0.4) }; } // walkable under the overhang (report mxb3hrbn)
     g2.add(new THREE.Mesh(capGeom(outer, holes, baseTop), soffitMat));
     for (let i = 0; i < outer.length; i++) {
       const [ax, az] = outer[i], [bx, bz] = outer[(i + 1) % outer.length]; const len = Math.hypot(bx - ax, bz - az); const [ex, ez] = norm([bx - ax, bz - az]);
@@ -607,6 +617,7 @@ for (const b of [...data.buildings].sort((p, q) => (q.tags.name ? 1 : 0) - (p.ta
         for (const sgn of pil.cross ? [1, -1] : [(Math.round(d / pil.spacing) % 2) ? 1 : -1]) { // crossing pairs make X shapes (Scott Hall)
           const ch = (baseTop - gy + 1) / (pil.slant ? Math.cos(pil.slant) : 1);
           const col = new THREE.Mesh(pil.square ? new THREE.BoxGeometry(pil.size || 1.1, ch, pil.size || 1.1) : new THREE.CylinderGeometry(pil.r || 0.4, pil.r || 0.4, ch, 12), cm);
+          if (b.arcade) b.arcade.cols.push([x, z]);
           col.position.set(x, (baseTop + gy - 1) / 2, z); if (pil.square) col.rotation.y = Math.atan2(ex, ez);
           if (pil.slant) { col.rotation.set(0, 0, 0); col.rotateOnWorldAxis(new THREE.Vector3(ez, 0, -ex), sgn * pil.slant); }
           g2.add(col);
@@ -705,19 +716,20 @@ if (centroids['Hamerschlag Hall'] && centroids['College of Fine Arts']) {
   const add = (geo, mat, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.y = ry; parts.push(o); return o; };
   // square base of the tower rising above the roofline
   const baseTop = hy + 2.5;
-  add(new THREE.BoxGeometry(17, baseTop - hg + 2, 17), stoneWall, px, hg - 2 + (baseTop - hg + 2) / 2, pz, ang);
-  add(new THREE.BoxGeometry(18, 0.9, 18), stone, px, baseTop, pz, ang);
+  add(new THREE.BoxGeometry(13, baseTop - hg + 2, 13), stoneWall, px, hg - 2 + (baseTop - hg + 2) / 2, pz, ang);
+  add(new THREE.BoxGeometry(14, 0.9, 14), stone, px, baseTop, pz, ang);
   // colonnaded drum: dark core + ring of columns + entablature
-  const colH = twIn ? Math.max(8, 72.6 - baseTop - 6.4) : 10;
-  add(new THREE.CylinderGeometry(5.6, 5.6, colH, 24), darkCore, px, baseTop + colH / 2, pz);
-  for (let i = 0; i < 12; i++) { const a2 = i / 12 * Math.PI * 2; add(new THREE.CylinderGeometry(0.5, 0.55, colH, 12), stone, px + Math.cos(a2) * 6.6, baseTop + colH / 2, pz + Math.sin(a2) * 6.6); }
-  add(new THREE.CylinderGeometry(7.6, 7.4, 1.6, 40), stone, px, baseTop + colH + 0.8, pz);
-  add(new THREE.CylinderGeometry(7.9, 7.9, 0.4, 40), stone, px, baseTop + colH + 1.8, pz);
+  // slimmer and taller than the scan top alone suggests (report mxb3mjrr, photo hamerschlag-hall-...): a narrow drum of tall arches standing well clear of the gable
+  const colH = twIn ? Math.max(14, 78.6 - baseTop - 6.4) : 16;
+  add(new THREE.CylinderGeometry(4.3, 4.3, colH, 24), darkCore, px, baseTop + colH / 2, pz);
+  for (let i = 0; i < 10; i++) { const a2 = i / 10 * Math.PI * 2; add(new THREE.BoxGeometry(1.1, colH, 1.1), stone, px + Math.cos(a2) * 4.9, baseTop + colH / 2, pz + Math.sin(a2) * 4.9, -a2); } // piers between the tall arches
+  add(new THREE.CylinderGeometry(5.8, 5.6, 1.6, 40), stone, px, baseTop + colH + 0.8, pz);
+  add(new THREE.CylinderGeometry(6.0, 6.0, 0.4, 40), stone, px, baseTop + colH + 1.8, pz);
   // short attic drum with balustrade, flat top
-  add(new THREE.CylinderGeometry(5.4, 5.6, 3, 32), stone, px, baseTop + colH + 3.5, pz);
-  add(new THREE.CylinderGeometry(5.7, 5.7, 0.4, 32), stone, px, baseTop + colH + 5.2, pz);
-  for (let i = 0; i < 28; i++) { const a2 = i / 28 * Math.PI * 2; add(new THREE.BoxGeometry(0.25, 1, 0.25), stone, px + Math.cos(a2) * 5.5, baseTop + colH + 5.9, pz + Math.sin(a2) * 5.5); }
-  add(new THREE.CylinderGeometry(5.6, 5.6, 0.2, 32), stone, px, baseTop + colH + 6.4, pz);
+  add(new THREE.CylinderGeometry(4.6, 4.8, 3, 32), stone, px, baseTop + colH + 3.5, pz);
+  add(new THREE.CylinderGeometry(4.9, 4.9, 0.4, 32), stone, px, baseTop + colH + 5.2, pz);
+  for (let i = 0; i < 24; i++) { const a2 = i / 24 * Math.PI * 2; add(new THREE.BoxGeometry(0.25, 1, 0.25), stone, px + Math.cos(a2) * 4.7, baseTop + colH + 5.9, pz + Math.sin(a2) * 4.7); }
+  add(new THREE.CylinderGeometry(4.8, 4.8, 0.2, 32), stone, px, baseTop + colH + 6.4, pz);
   // temple-front portico with pediment facing the Mall
   const fx2 = rx + dir[0] * 1.5, fz2 = rz + dir[1] * 1.5, pw = 19, ph = Math.max(11, hy - hg + 1.5);
   window.__hamFront = { x: fx2, z: fz2, dir, ang, pw, ph, hg }; // portico front: niche and stairs are added after the landmarks helpers
@@ -731,7 +743,7 @@ if (centroids['Hamerschlag Hall'] && centroids['College of Fine Arts']) {
   }
   add(new THREE.BoxGeometry(pw + 1.6, 0.8, 6.8), stone, fx2, hg + ph, fz2, ang);
   for (const o of parts) { o.castShadow = o.receiveShadow = true; o.userData.name = 'Hamerschlag Hall'; pickables.push(o); scene.add(o); }
-  window.__rotunda = [px, pz, 9];
+  window.__rotunda = [px, pz, 9]; window.__rotInfo = { twIn, hg, hy, baseTop, colH };
 }
 
 // trees: real positions from OpenStreetMap (individual trees + tree rows), plus woodland fill
@@ -744,7 +756,9 @@ if (centroids['Hamerschlag Hall'] && centroids['College of Fine Arts']) {
   const broad = [], conifer = [];
   // inside the laser-scanned box every tree comes from the scan (tools/lidar_trees.py): measured position, height and crown width
   const LB = data.ltreesBox, scanned = (x, z) => LB && x > LB[0] && x < LB[2] && z > LB[1] && z < LB[3];
-  for (const [x, z, h, cr, nd] of data.ltrees || []) if (free(x, z)) (nd ? conifer : broad).push([x, z, h / 13.6, cr / 4.6]);
+  // spikes the scan took for trees: a crown radius under 0.1 x height is a pole (the Walking to the Sky mast, light and flag poles) and is dropped;
+  // a crown under 0.15 x height is a real tree measured too thin, so it is widened (reports mxb3fsfu and the 27 m 'tree' by Walking to the Sky)
+  for (const [x, z, h, cr, nd] of data.ltrees || []) if (cr >= h * 0.1 && free(x, z)) (nd ? conifer : broad).push([x, z, h / 13.6, (cr < h * 0.15 ? h * 0.25 : cr) / 4.6]);
   for (const [x, z, needle] of data.trees || []) if (!scanned(x, z) && free(x, z)) (needle ? conifer : broad).push([x, z, 0.85 + r() * 0.45]);
   // tree rows: one tree every ~9 m along the mapped line
   for (const row of data.treeRows || []) for (let i = 0; i < row.length - 1; i++) {
@@ -790,12 +804,14 @@ if (centroids['Hamerschlag Hall'] && centroids['College of Fine Arts']) {
 const colliders = [];
 for (const b of data.buildings) {
   if (b.tags.building === 'construction') continue;
-  const r = clean(b.outer); if (r.length < 3) continue;
+  const r = b.arcade ? b.arcade.inner : clean(b.outer); if (r.length < 3) continue; // arcades: collide with the recessed wall, columns below
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of r) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   colliders.push({ r, x0, x1, z0, z1 });
 }
 const circles = []; // round landmarks [x, z, radius]
+const surfaces = []; // extra walkable surfaces: (x, z) -> height or null (stairs, ramps, landings)
 if (window.__rotunda) circles.push(window.__rotunda);
+for (const b of data.buildings) if (b.arcade) for (const [x, z] of b.arcade.cols) circles.push([x, z, b.arcade.r]);
 const inPoly = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { if (((p[i][1] > z) !== (p[j][1] > z)) && (x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0])) c = !c; } return c; };
 function collide(p, rad) {
   for (const c of colliders) {
@@ -855,6 +871,51 @@ const landmark = (o, name) => { o.traverse((m) => { if (m.isMesh) { m.castShadow
     const step = new THREE.Mesh(new THREE.CylinderGeometry(r + 1.6, r + 1.6, 0.5, 72, 1, false, -Math.PI / 2, Math.PI), new THREE.MeshStandardMaterial({ color: '#c8b9a0', roughness: 0.9 })); step.position.y = 0; g.add(step);
     landmark(g, 'Margaret Morrison Carnegie Hall');
     window.__mmch = [cx, cz, R];
+    { // the court itself (report mxb3lqe2): all concrete, a raised landing at the entrance on the far (north) curve, ramps climbing along the curved wall
+      // from both sides up to it, and straight stairs up the middle
+      let yb = -Infinity; for (let a = 0; a < 6.3; a += 0.5) for (const rr of [0, R * 0.5, R * 0.9]) yb = Math.max(yb, groundAt(cx + Math.sin(a) * rr, cz + Math.cos(a) * rr));
+      const L = 1.05, A0 = 0.75, A1 = Math.PI / 2, RD = 3.2, RW = 1.7, SW = 4, NS = 6, TR = 0.32, e = new THREE.Group(); e.position.set(cx, yb, cz);
+      const conc = new THREE.MeshStandardMaterial({ color: '#bdb9b0', roughness: 0.95 }), concSide = new THREE.MeshStandardMaterial({ color: '#a9a59c', roughness: 0.95 });
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 0.4, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c4c0b7', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 })); floor.position.y = 0.04; floor.receiveShadow = true; e.add(floor);
+      const P = (r, a, y) => [Math.sin(Math.PI - a) * r, y, Math.cos(Math.PI - a) * r]; // a = angle from north, signed
+      const band = (r0, r1, aA, aB, hA, hB, n) => { // a curved slab whose top rises from hA at aA to hB at aB; top, inner face and both ends
+        const v = [], add = (...q) => v.push(...q.flat());
+        for (let i = 0; i < n; i++) { const a = aA + (aB - aA) * i / n, b = aA + (aB - aA) * (i + 1) / n, ha = hA + (hB - hA) * i / n, hb = hA + (hB - hA) * (i + 1) / n;
+          add(P(r0, a, ha), P(r1, a, ha), P(r1, b, hb), P(r0, a, ha), P(r1, b, hb), P(r0, b, hb)); // top
+          add(P(r0, a, 0), P(r0, a, ha), P(r0, b, hb), P(r0, a, 0), P(r0, b, hb), P(r0, b, 0)); } // inner face
+        for (const [a, h] of [[aA, hA], [aB, hB]]) if (h > 0.01) add(P(r0, a, 0), P(r1, a, 0), P(r1, a, h), P(r0, a, 0), P(r1, a, h), P(r0, a, h));
+        const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); gm.computeVertexNormals();
+        const m = new THREE.Mesh(gm, new THREE.MeshStandardMaterial({ color: '#bdb9b0', roughness: 0.95, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; return m; };
+      e.add(band(R - RD, R, -A0, A0, L, L, 24)); // landing
+      for (const sg of [1, -1]) e.add(band(R - RW, R, sg * A1, sg * A0, 0, L, 20)); // ramps along the wall
+      for (let i = 0; i < NS; i++) { const h = L * (i + 1) / NS, d = TR * (NS - i); const st = new THREE.Mesh(new THREE.BoxGeometry(SW, h, d), i % 2 ? conc : concSide); st.position.set(0, h / 2, -(R - RD) + d / 2 - 0.02); st.castShadow = st.receiveShadow = true; e.add(st); } // stairs: center, down toward the court
+      // railings: inner edge of the ramps and the landing, and the stair cheeks
+      const railM = new THREE.MeshStandardMaterial({ color: '#3c3f40', roughness: 0.5, metalness: 0.6 });
+      const rail = (a, b) => { const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, len, 5), railM); m.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize()); e.add(m); };
+      const hAt = (a) => { const t = Math.abs(a); return t <= A0 ? L : L * (A1 - t) / (A1 - A0); };
+      for (const sg of [1, -1]) { const r0 = sg > 0 ? R - RW : R - RW; let prev = null;
+        for (let i = 0; i <= 16; i++) { const a = sg * (A1 - (A1 - A0) * i / 16), top = P(r0 + 0.1, a, hAt(a) + 0.95); if (prev) rail(prev, top); if (i % 3 === 0) rail(P(r0 + 0.1, a, hAt(a)), top); prev = top; }
+        const xs = sg * (SW / 2 - 0.15), zTop = -(R - RD), zBot = zTop + TR * NS; rail([xs, L + 0.95, zTop], [xs, 0.95, zBot]); rail([xs, 0, zBot], [xs, 0.95, zBot]); }
+      { // landing front: rail between the ramp tops and the stairs
+        for (const sg of [1, -1]) { let prev = null; for (let i = 0; i <= 8; i++) { const a = sg * A0 * (1 - i / 8); const p = P(R - RD + 0.1, a, L + 0.95); if (Math.abs(p[0]) < SW / 2) break; if (prev) rail(prev, p); prev = p; } } }
+      // the entrance: a stone-framed double door on the landing, in the curved wall at the north apex
+      const stoneM = new THREE.MeshStandardMaterial({ color: '#ece6d8', roughness: 0.7 }), doorM = new THREE.MeshStandardMaterial({ color: '#2b2a28', roughness: 0.4, metalness: 0.2 }), glassM = new THREE.MeshStandardMaterial({ color: '#2f3d46', roughness: 0.15, metalness: 0.4 });
+      const ent = new THREE.Group(); ent.position.set(0, L, -R + 0.25); e.add(ent);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.9, 0.2), doorM); door.position.set(0, 1.45, 0); ent.add(door);
+      for (const sx of [-0.62, 0.62]) { const gl = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.1, 0.05), glassM); gl.position.set(sx, 1.55, 0.12); ent.add(gl); }
+      const tr = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 0.12), glassM); tr.position.set(0, 3.4, 0.06); ent.add(tr); // transom
+      for (const sx of [-1.65, 1.65]) { const jb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 4.3, 0.55), stoneM); jb.position.set(sx, 2.15, 0.2); ent.add(jb); }
+      const lint = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.7, 0.7), stoneM); lint.position.set(0, 4.25, 0.25); ent.add(lint);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.25, 0.95), stoneM); cap.position.set(0, 4.7, 0.3); ent.add(cap);
+      landmark(e, 'Margaret Morrison Carnegie Hall');
+      surfaces.push((x, z) => { // walkable heights of the court, landing, ramps and stairs
+        const dx = x - cx, dz = z - cz, r = Math.hypot(dx, dz); if (r > R) return null;
+        const a = Math.abs(Math.atan2(dx, -dz)); let h = 0.04;
+        if (a <= A0 && r >= R - RD) h = L; else if (a > A0 && a <= A1 && r >= R - RW) h = L * (A1 - a) / (A1 - A0);
+        else if (Math.abs(dx) <= SW / 2 && -dz < R - RD + 0.05 && -dz > R - RD - TR * NS) h = L * (Math.floor((-dz - (R - RD - TR * NS)) / TR) + 1) / NS;
+        return yb + Math.min(L, h);
+      });
+    }
   }
 }
 
@@ -994,11 +1055,12 @@ function faceAt(name, e) {
     // end pavilions: windowed bays that step out at both ends of the long arcade front
     const [ux, uz] = norm([best.b[0] - best.a[0], best.b[1] - best.a[1]]); let [nx, nz] = [uz, -ux]; const mx = (best.a[0] + best.b[0]) / 2, mz = (best.a[1] + best.b[1]) / 2; if ((mx + nx - c[0]) ** 2 + (mz + nz - c[1]) ** 2 < (mx - c[0]) ** 2 + (mz - c[1]) ** 2) { nx = -nx; nz = -nz; }
     const pm = matsFor('glassBuff').wall, buffM = matsFor('purnell').wall.clone(); const H = c[3] - c[2];
-    for (const [px, pz, sg] of [[best.a[0], best.a[1], 1], [best.b[0], best.b[1], -1]]) {
-      const g = new THREE.Group(); g.position.set(px + ux * sg * 4.5, c[2], pz + uz * sg * 4.5); g.rotation.y = Math.atan2(nx, nz);
-      const box = new THREE.Mesh(new THREE.BoxGeometry(8, H, 1.8), [buffM, buffM, buffM, buffM, pm, buffM]); box.position.set(0, H / 2, 0.9); g.add(box);
-      const bay = new THREE.Mesh(new THREE.BoxGeometry(3.6, H - 6, 1.2), new THREE.MeshStandardMaterial({ color: '#3a4a56', roughness: 0.25, metalness: 0.3 })); bay.position.set(0, H / 2 + 1, 2.2); g.add(bay); // projecting window bay
-      const sh = new THREE.Shape([new THREE.Vector2(-4.4, 0), new THREE.Vector2(4.4, 0), new THREE.Vector2(0, 2.4)]); const gab = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 2.4, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: '#cfc4a8', roughness: 0.8 })); gab.position.set(0, H, -0.4); g.add(gab); // the triangle roof
+    // only the west end has one, and it is slimmer than first drawn (report mxb3gc5j: too large, and the east one does not exist)
+    for (const [px, pz, sg] of [[best.a[0], best.a[1], 1], [best.b[0], best.b[1], -1]].sort((p, q) => p[0] - q[0]).slice(0, 1)) {
+      const g = new THREE.Group(); g.position.set(px + ux * sg * 4, c[2], pz + uz * sg * 4); g.rotation.y = Math.atan2(nx, nz);
+      const Hp = H - 0.6, box = new THREE.Mesh(new THREE.BoxGeometry(5.6, Hp, 1.1), [buffM, buffM, buffM, buffM, pm, buffM]); box.position.set(0, Hp / 2, 0.55); g.add(box);
+      const bay = new THREE.Mesh(new THREE.BoxGeometry(2.6, Hp - 8, 0.7), new THREE.MeshStandardMaterial({ color: '#3a4a56', roughness: 0.25, metalness: 0.3 })); bay.position.set(0, Hp / 2 + 1, 1.35); g.add(bay); // projecting window bay
+      const sh = new THREE.Shape([new THREE.Vector2(-3.1, 0), new THREE.Vector2(3.1, 0), new THREE.Vector2(0, 1.5)]); const gab = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.4, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: '#cfc4a8', roughness: 0.8 })); gab.position.set(0, Hp, -0.2); g.add(gab); // the triangle roof
       landmark(g, 'Purnell Center for the Arts');
     }
   }
@@ -1494,16 +1556,21 @@ const finTex = (bg, fin, n) => { const cv = document.createElement('canvas'); cv
   const courts = data.areas.filter((a) => a.t === 'tennis').map((a) => a.outer.slice(0, 4));
   const cen = courts.map((q) => [q.reduce((s, p) => s + p[0], 0) / 4, q.reduce((s, p) => s + p[1], 0) / 4]);
   const grp = courts.map((_, i) => i); const find = (i) => (grp[i] === i ? i : (grp[i] = find(grp[i])));
-  for (let i = 0; i < courts.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(cen[i][0] - cen[j][0], cen[i][1] - cen[j][1]) < 18) grp[find(i)] = find(j);
+  // rows that back onto each other share one fence (report mxb3ipt8): the whole block is fenced once, with a single divider between rows
+  for (let i = 0; i < courts.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(cen[i][0] - cen[j][0], cen[i][1] - cen[j][1]) < 40) grp[find(i)] = find(j);
   const rows = {}; courts.forEach((q, i) => (rows[find(i)] = rows[find(i)] || []).push(q));
   for (const qs of Object.values(rows)) {
     const q = qs[0], [ex, ez] = norm([q[1][0] - q[0][0], q[1][1] - q[0][1]]), nx = -ez, nz = ex;
     let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
     for (const c of qs) for (const [x, z] of c) { const a = x * ex + z * ez, b = x * nx + z * nz; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
     a0 -= 1.5; a1 += 1.5; b0 -= 1.5; b1 += 1.5;
-    const W = (a, b) => [ex * a + nx * b, ez * a + nz * b], corners = [W(a0, b0), W(a1, b0), W(a1, b1), W(a0, b1)], H = 3.6;
-    for (let i = 0; i < 4; i++) {
-      const p = corners[i], r = corners[(i + 1) % 4], len = Math.hypot(r[0] - p[0], r[1] - p[1]), mx = (p[0] + r[0]) / 2, mz = (p[1] + r[1]) / 2, y = groundAt(mx, mz);
+    const W = (a, b) => [ex * a + nx * b, ez * a + nz * b], corners = [W(a0, b0), W(a1, b0), W(a1, b1), W(a0, b1)], H = 3.6, segs = corners.map((p, i) => [p, corners[(i + 1) % 4]]);
+    { // divider: one fence line in each gap between rows that meet end to end (along the courts' length)
+      const iv = qs.map((c) => { const v = c.map(([x, z]) => x * ex + z * ez); return [Math.min(...v), Math.max(...v)]; }).sort((p, q) => p[0] - q[0]);
+      let end = iv[0][1]; for (const [s0, s1] of iv.slice(1)) { if (s0 > end + 0.5) { const m = (end + s0) / 2; segs.push([W(m, b0), W(m, b1)]); } end = Math.max(end, s1); }
+    }
+    for (let i = 0; i < segs.length; i++) {
+      const [p, r] = segs[i], len = Math.hypot(r[0] - p[0], r[1] - p[1]), mx = (p[0] + r[0]) / 2, mz = (p[1] + r[1]) / 2, y = groundAt(mx, mz);
       const geo = new THREE.PlaneGeometry(len, H); const uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * len / 1.2, uv.getY(k) * H / 1.2);
       const f = new THREE.Mesh(geo, fenceMat); f.position.set(mx, y + H / 2, mz); f.rotation.y = -Math.atan2(r[1] - p[1], r[0] - p[0]); scene.add(f);
       for (let d = 0; d <= len; d += 3) { const x = p[0] + (r[0] - p[0]) * d / len, z = p[1] + (r[1] - p[1]) * d / len, gy = groundAt(x, z);
@@ -1562,6 +1629,7 @@ const decks = []; // walkable bridge decks: {ax, az, bx, bz, ya, yb, half}
 // standing height: the terrain, or a bridge deck if the player is on it
 function surfaceAt(x, z, y) {
   let h = groundAt(x, z);
+  for (const f of surfaces) { const v = f(x, z); if (v != null && y > v - 1.2) h = Math.max(h, v); }
   for (const d of decks) {
     const ex = d.bx - d.ax, ez = d.bz - d.az, t = ((x - d.ax) * ex + (z - d.az) * ez) / (d.len * d.len);
     if (t < -0.02 || t > 1.02) continue;
@@ -1597,7 +1665,11 @@ function makePerson() {
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 16), skin); head.position.y = 0.8; head.scale.set(0.95, 1.08, 1); hips.add(head);
   const hairM = new THREE.Mesh(new THREE.SphereGeometry(0.137, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hair); hairM.position.y = 0.815; hairM.rotation.x = -0.25; hips.add(hairM);
   const mkArm = (s) => { const sh = new THREE.Group(); sh.position.set(0.27 * s, 0.6, 0); const up = limb(0.065, 0.24, hoodie); sh.add(up); const el = new THREE.Group(); el.position.y = -0.37; sh.add(el); const fo = limb(0.055, 0.22, hoodie); el.add(fo); const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), skin); hand.position.y = -0.34; el.add(hand); hips.add(sh); return { sh, el }; };
-  const mkLeg = (s) => { const hp = new THREE.Group(); hp.position.set(0.11 * s, 0, 0); const th = limb(0.085, 0.33, jeans); hp.add(th); const kn = new THREE.Group(); kn.position.y = -0.47; hp.add(kn); const sh = limb(0.07, 0.32, jeans); kn.add(sh); const ft = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.26), shoe); ft.position.set(0, -0.44, 0.05); kn.add(ft); hips.add(hp); return { hp, kn }; };
+  const mkLeg = (s) => { const hp = new THREE.Group(); hp.position.set(0.11 * s, 0, 0); const th = limb(0.085, 0.33, jeans); hp.add(th); const kn = new THREE.Group(); kn.position.y = -0.47; hp.add(kn); const sh = limb(0.07, 0.32, jeans); kn.add(sh); const ft = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.26), shoe); ft.position.set(0, -0.44, 0.05); kn.add(ft);
+    const sk = new THREE.Group(); sk.position.set(0, -0.5, 0.05); sk.visible = false; kn.add(sk); // moon skates: glowing deck with two wheels
+    sk.add(new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.04, 0.34), new THREE.MeshStandardMaterial({ color: '#d9e4ff', emissive: '#5b7dff', emissiveIntensity: 0.8, metalness: 0.5, roughness: 0.3 })));
+    for (const wz of [-0.12, 0.12]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 12).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#b9f3ff', emissive: '#38c8ff', emissiveIntensity: 1.2 })); w.position.set(0, -0.05, wz); sk.add(w); }
+    hips.add(hp); return { hp, kn, sk }; };
   const arms = [mkArm(-1), mkArm(1)], legs = [mkLeg(-1), mkLeg(1)];
   root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return { root, hips, arms, legs };
@@ -1629,11 +1701,36 @@ const sel = document.getElementById('views');
 sel.add(new Option('Jump to a view…', ''));
 for (const k of Object.keys(VIEWS)) sel.add(new Option(k, k));
 sel.onchange = () => { if (sel.value) VIEWS[sel.value](); sel.value = ''; sel.blur(); };
+// 'Teleport me to': drop the walker at a building's main entrance (or its nearest face), facing it
+const tele = document.getElementById('tele');
+tele.add(new Option('Teleport me to…', ''));
+for (const n of Object.keys(centroids).filter((n) => n && n !== 'undefined').sort((a, b) => a.localeCompare(b))) tele.add(new Option(n, n));
+function teleportTo(name) {
+  const c = centroids[name]; if (!c) return;
+  const e = entranceOf(name), f = e ? faceAt(name, e) : null;
+  let x, z, look;
+  if (f) { x = f.x + f.nx * 6; z = f.z + f.nz * 6; look = [f.x, f.z]; }
+  else { // no mapped entrance: stand off the face closest to the campus center
+    const ring = c[4]; let best = null;
+    for (let i = 0; i < ring.length; i++) { const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length], mx = (ax + bx) / 2, mz = (az + bz) / 2, d = Math.hypot(mx, mz); if (!best || d < best.d) best = { d, mx, mz }; }
+    const [dx, dz] = norm([best.mx - c[0], best.mz - c[1]]); x = best.mx + dx * 8; z = best.mz + dz * 8; look = [best.mx, best.mz];
+  }
+  const p = { x, z }; for (let k = 0; k < 4; k++) collide(p, 0.5);
+  player.pos.set(p.x, surfaceAt(p.x, p.z, 1e4), p.z); player.vy = 0; player.speed = 0;
+  player.heading = Math.atan2(look[0] - p.x, look[1] - p.z);
+  setMode('play'); camYaw = player.heading + Math.PI; camPitch = 0.2;
+}
+tele.onchange = () => { if (tele.value) teleportTo(tele.value); tele.value = ''; tele.blur(); };
+window.__teleport = teleportTo;
+// moon skates: much faster than sprinting, low gravity, gliding stride
+let skates = false;
+function setSkates(on) { skates = on; document.getElementById('mSkate').classList.toggle('on', on); for (const l of P.legs) l.sk.visible = on; if (on && mode !== 'play') setMode('play'); }
+document.getElementById('mSkate').onclick = (e) => { setSkates(!skates); e.currentTarget.blur(); };
 
 let mode = 'play';
 const keys = {};
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target && e.target.tagName || '');
-addEventListener('keydown', (e) => { if (typing(e)) return; keys[e.code] = true; if (e.code === 'Space' && mode === 'play') e.preventDefault(); if (e.code === 'KeyF') setMode(mode === 'play' ? 'orbit' : 'play'); });
+addEventListener('keydown', (e) => { if (typing(e)) return; keys[e.code] = true; if (e.code === 'Space' && mode === 'play') e.preventDefault(); if (e.code === 'KeyF') setMode(mode === 'play' ? 'orbit' : 'play'); if (e.code === 'KeyM') setSkates(!skates); });
 addEventListener('keyup', (e) => keys[e.code] = false);
 let dragging = false, lx = 0, ly = 0;
 const cvs = renderer.domElement;
@@ -1661,7 +1758,7 @@ function setMode(m) {
   if (m === 'orbit' && !orbit._init) { orbit._init = true; orbit.target.copy(player.pos); camera.position.set(player.pos.x - 60, player.pos.y + 50, player.pos.z + 60); orbit.update(); }
   document.getElementById('help').innerHTML = m === 'orbit'
     ? 'Drag to rotate · right-drag to pan · scroll to zoom · WASD to slide. Hover a building for its name. Press <b>F</b> to go back to walking.'
-    : 'Click the scene, then move the mouse to look (Esc frees the mouse) · <b>WASD</b> to walk · <b>Shift</b> to sprint · <b>Space</b> to jump · scroll to zoom the camera · <b>F</b> to fly.';
+    : 'Click the scene, then move the mouse to look (Esc frees the mouse) · <b>WASD</b> to walk · <b>Shift</b> to sprint · <b>Space</b> to jump · <b>M</b> for moon skates · scroll to zoom the camera · <b>F</b> to fly.';
 }
 document.getElementById('mOrbit').onclick = () => setMode('orbit');
 document.getElementById('mWalk').onclick = () => setMode('play');
@@ -1850,8 +1947,8 @@ function tick() {
     let mx = fx * fwd + (-fz) * side, mz = fz * fwd + fx * side;
     const ml = Math.hypot(mx, mz);
     const sprint = keys.ShiftLeft || keys.ShiftRight;
-    const target = ml ? (sprint ? 7.5 : 3.2) : 0;
-    player.speed += (target - player.speed) * Math.min(1, dt * 8);
+    const target = ml ? (skates ? (sprint ? 32 : 18) : (sprint ? 7.5 : 3.2)) : 0;
+    player.speed += (target - player.speed) * Math.min(1, dt * (skates ? (ml ? 2.2 : 0.9) : 8)); // skates build up speed and coast to a stop
     if (ml) {
       mx /= ml; mz /= ml;
       const want = Math.atan2(mx, mz); let d = want - player.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -1861,12 +1958,12 @@ function tick() {
     player.pos.x += hx * player.speed * dt; player.pos.z += hz * player.speed * dt;
     collide(player.pos, 0.35); bridgeClamp(player.pos);
     const gy = surfaceAt(player.pos.x, player.pos.z, player.pos.y);
-    if (player.grounded && keys.Space) { player.vy = 5.2; player.grounded = false; }
-    player.vy -= 14 * dt; player.pos.y += player.vy * dt;
+    if (player.grounded && keys.Space) { player.vy = skates ? 7 : 5.2; player.grounded = false; }
+    player.vy -= (skates ? 2.4 : 14) * dt; player.pos.y += player.vy * dt; // moon gravity on skates
     if (player.pos.y <= gy) { player.pos.y = gy; player.vy = 0; player.grounded = true; }
     // animate
-    player.phase += dt * player.speed * 2.1;
-    const amp = Math.min(1, player.speed / 3.2) * (sprint ? 0.95 : 0.6);
+    player.phase += dt * (skates ? Math.min(player.speed, 6) * 0.9 : player.speed * 2.1); // long slow skating strides
+    const amp = skates ? Math.min(0.55, player.speed / 10) : Math.min(1, player.speed / 3.2) * (sprint ? 0.95 : 0.6);
     const s = Math.sin(player.phase);
     P.legs[0].hp.rotation.x = s * amp; P.legs[1].hp.rotation.x = -s * amp;
     P.legs[0].kn.rotation.x = Math.max(0, -Math.cos(player.phase)) * amp * 1.3; P.legs[1].kn.rotation.x = Math.max(0, Math.cos(player.phase)) * amp * 1.3;
@@ -1874,7 +1971,7 @@ function tick() {
     P.arms[0].el.rotation.x = P.arms[1].el.rotation.x = -0.3 - amp * 0.5;
     P.arms[0].sh.rotation.z = -0.08; P.arms[1].sh.rotation.z = 0.08;
     P.hips.position.y = 0.95 + Math.abs(Math.cos(player.phase)) * 0.05 * amp;
-    P.hips.rotation.x = sprint && player.speed > 4 ? 0.15 : 0.03;
+    P.hips.rotation.x = skates ? Math.min(0.35, player.speed / 60) : sprint && player.speed > 4 ? 0.15 : 0.03; // skaters lean in
     if (!player.grounded) { P.legs[0].hp.rotation.x = 0.5; P.legs[1].hp.rotation.x = -0.2; P.legs[0].kn.rotation.x = 0.9; P.legs[1].kn.rotation.x = 0.4; }
     P.root.position.copy(player.pos); P.root.rotation.y = player.heading;
     // chase camera with collision
@@ -1917,19 +2014,36 @@ window.__shot = async (name, pos, target, fov = 55, w = 960, h = 640) => {
   const toLatLon = (x, z) => [+(O[0] - z / 110574).toFixed(6), +(O[1] + x / (111320 * Math.cos(O[0] * Math.PI / 180))).toFixed(6)];
   const compass = (dx, dz) => { const deg = (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360; return [Math.round(deg), ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(deg / 45) % 8]]; };
   let list = []; try { list = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (_) {}
-  let spot = null, picking = false, marker = null;
+  let spot = null, picking = false, marker = null, kind = 'bug', photos = [];
+  const BUG_CATS = [...$('issCat').options].map((o) => o.text), FEAT_CATS = ['New feature or control', 'Add a building, place or detail', 'Information or tours', 'Other idea'];
+  function setKind(k) {
+    kind = k; $('kBug').classList.toggle('on', k === 'bug'); $('kFeat').classList.toggle('on', k === 'feature');
+    $('issCat').innerHTML = ''; for (const c of k === 'bug' ? BUG_CATS : FEAT_CATS) $('issCat').add(new Option(c, c));
+    $('issTitle').textContent = k === 'bug' ? 'Something wrong?' : 'Feature request';
+    $('issNote').placeholder = k === 'bug' ? "What looks wrong, and what should it look like? (e.g. 'the entrance faces the wrong street; it should face Forbes')" : "What would you like to see or be able to do? (e.g. 'a guided tour of the Fence and the Cut')";
+    $('issAdd').textContent = k === 'bug' ? 'Send report' : 'Send request';
+  }
+  $('kBug').onclick = () => setKind('bug'); $('kFeat').onclick = () => setKind('feature');
+  // photos: downscaled in the browser to at most 1280 px, JPEG, so a report stays small
+  const shrink = (file) => new Promise((res, rej) => { const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); let q = 0.82, d = c.toDataURL('image/jpeg', q); while (d.length > 700000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); } res(d); };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('not an image')); }; img.src = u; });
+  function renderPhotos() { $('issPhotos').innerHTML = ''; photos.forEach((p, i) => { const d = document.createElement('div'); d.className = 'ph'; d.innerHTML = '<img alt="Attached photo"><button title="Remove photo">×</button>'; d.querySelector('img').src = p; d.querySelector('button').onclick = () => { photos.splice(i, 1); renderPhotos(); }; $('issPhotos').appendChild(d); }); $('issPhotoBtn').disabled = photos.length >= 3; }
+  $('issPhotoBtn').onclick = () => $('issPhoto').click();
+  $('issPhoto').onchange = async () => { for (const f of [...$('issPhoto').files].slice(0, 3 - photos.length)) { try { photos.push(await shrink(f)); } catch (_) {} } $('issPhoto').value = ''; renderPhotos(); };
   const rc = new THREE.Raycaster(); rc.camera = camera;
   const meshes = () => { const a = []; scene.traverse((o) => { if (o.isMesh && o.visible && !o.isInstancedMesh) a.push(o); }); return a; };
   const hitAt = (nx, ny) => { rc.setFromCamera(new THREE.Vector2(nx, ny), camera); return rc.intersectObjects(meshes(), false).find((h) => h.object !== P.root && !P.root.getObjectById(h.object.id)); };
   const nameOf = (o) => { for (let p = o; p; p = p.parent) if (p.userData && p.userData.name) return p.userData.name; return ''; };
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (_) { alert('The list is too big to keep in this browser. Download the JSON, then clear the list.'); } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list.map((it) => it.issue && it.photos && it.photos.length ? { ...it, photos: [], photosSent: it.photos.length } : it))); } /* sent photos live on the issue: keep the browser copy small */ catch (_) { alert('The list is too big to keep in this browser. Download the JSON, then clear the list.'); } };
   const viewLink = (pos, tgt, fov) => location.origin + location.pathname + '#view=' + [...pos, ...tgt].map((v) => v.toFixed(1)).join(',') + ',' + Math.round(fov);
   function render() {
     $('issueN').style.display = list.length ? '' : 'none'; $('issueN').textContent = list.length; $('issExport').style.display = list.length ? '' : 'none';
     $('issList').innerHTML = ''; list.forEach((it, i) => {
       const d = document.createElement('div'); d.className = 'item';
       d.innerHTML = '<img alt=""><div class="t"><button class="x" title="Remove">×</button><b></b><div class="muted"></div><div></div><div class="st muted"></div></div>';
-      d.querySelector('img').src = it.screenshot; d.querySelector('b').textContent = it.category;
+      d.querySelector('img').src = it.screenshot; d.querySelector('b').textContent = (it.kind === 'feature' ? 'Feature request: ' : '') + it.category + (it.photos && it.photos.length ? ' · ' + it.photos.length + ' photo' + (it.photos.length > 1 ? 's' : '') : '');
       d.querySelector('.muted').textContent = (it.building || 'no building in view') + ' · facing ' + it.camera.facing;
       d.querySelector('.t > div:nth-of-type(2)').textContent = it.note;
       const st = d.querySelector('.st'); if (it.issue) { st.className = 'st ok'; st.textContent = 'Sent ✓ (report #' + it.issue + ')'; }
@@ -1953,12 +2067,12 @@ window.__shot = async (name, pos, target, fov = 55, w = 960, h = 640) => {
     const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
     const center = hitAt(0, 0), dist = center ? center.distance : 60, pos = camera.position.toArray(), tgt = camera.position.clone().addScaledVector(dir, dist).toArray();
     const [deg, word] = compass(dir.x, dir.z), shot = capture();
-    list.push({ id: Date.now().toString(36), created: new Date().toISOString(), category: $('issCat').value, note,
+    list.push({ id: Date.now().toString(36), created: new Date().toISOString(), kind, category: $('issCat').value, note, photos: photos.slice(),
       building: (spot && spot.building) || (center && nameOf(center.object)) || '', spot: spot ? spot.point : null, spotLatLon: spot ? toLatLon(spot.point[0], spot.point[2]) : null,
       camera: { position: pos.map((v) => +v.toFixed(2)), target: tgt.map((v) => +v.toFixed(2)), fov: camera.fov, mode: mode === 'orbit' ? 'fly' : 'walk',
         heading: deg, facing: word, pitch: Math.round(Math.asin(dir.y) * 180 / Math.PI), latLon: toLatLon(pos[0], pos[2]) },
       link: viewLink(pos, tgt, camera.fov), viewport: [innerWidth, innerHeight], screenshot: shot });
-    save(); $('issNote').value = ''; setSpot(null); render(); send(list[list.length - 1]);
+    save(); $('issNote').value = ''; photos = []; renderPhotos(); setSpot(null); render(); send(list[list.length - 1]);
   }
   async function send(it) { // file the report on the server (a Netlify function opens a GitHub issue); the local copy stays either way
     it.sending = true; it.sendError = ''; render();
@@ -1970,7 +2084,7 @@ window.__shot = async (name, pos, target, fov = 55, w = 960, h = 640) => {
   }
   list.forEach((it) => { it.sending = false; });
   function payload() {
-    return JSON.stringify({ schema: 'virtualcmu-issues/1', site: location.origin + location.pathname, exported: new Date().toISOString(), userAgent: navigator.userAgent,
+    return JSON.stringify({ schema: 'virtualcmu-issues/2', site: location.origin + location.pathname, exported: new Date().toISOString(), userAgent: navigator.userAgent,
       frame: 'metres: x east, y up, z south of the origin; camera.heading is a compass bearing (0 = north)', origin: O, issues: list }, null, 1);
   }
   $('issueBtn').onclick = () => { const open = $('issues').style.display !== 'block'; $('issues').style.display = open ? 'block' : 'none'; if (open) { if (document.pointerLockElement) document.exitPointerLock(); $('issNote').focus(); } };
