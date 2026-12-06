@@ -60,6 +60,7 @@
   #issues .item{display:flex;gap:8px;margin:8px 0;padding-top:8px;border-top:1px solid #3a3a42}
   #issues .item img{width:96px;height:64px;object-fit:cover;border-radius:4px;flex:none}
   #issues .item .t{flex:1;min-width:0;word-wrap:break-word}
+  #issues .ok{color:#8fd19e}#issues .err{color:#f0a0a0}
   #issues .item .x{float:right;margin:0 0 0 6px;padding:1px 7px}
   #pickHint{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:7;background:#1e468c;color:#fff;padding:7px 14px;border-radius:8px;font-size:14px;display:none}
   #hud details{margin-top:6px}#hud summary{cursor:pointer;color:#ddd;font-size:12px}#hud details p,#hud details li{color:#b9b9c2;font-size:11.5px}#hud details ul{columns:2;padding-left:16px;margin:4px 0;max-height:180px;overflow:auto}#hud details h2{font-size:12.5px;color:#eee;margin:6px 0 2px}
@@ -98,7 +99,8 @@
 <div id="pickHint">Click the spot that looks wrong (Esc to cancel)</div>
 <div id="issues" role="dialog" aria-label="Report something wrong">
   <h2>Something wrong?</h2>
-  <div class="muted">Each report saves a screenshot of this view, where the camera is and which way it faces, and the building in view, so it can be reproduced and fixed.</div>
+  <div class="muted">Each report is sent to the model’s issue list with a screenshot of this view, where the camera is and which way it faces, and the building in view, so it can be reproduced and fixed. No personal information is collected.</div>
+  <input id="issWeb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
   <select id="issCat">
     <option>Building shape or height</option><option>Facade, windows or materials</option><option>Roof or rooftop</option>
     <option>Wrong position or facing direction</option><option>Trees, landscape or paths</option><option>Missing building or feature</option>
@@ -106,7 +108,7 @@
   </select>
   <textarea id="issNote" placeholder="What looks wrong, and what should it look like? (e.g. 'the entrance faces the wrong street; it should face Forbes')"></textarea>
   <div><button id="issPick">Mark the spot</button><span class="muted" id="issSpot">optional: click the problem in the view</span></div>
-  <div><button class="primary" id="issAdd">Add to list</button><button id="issClose">Close</button></div>
+  <div><button class="primary" id="issAdd">Send report</button><button id="issClose">Close</button></div>
   <div id="issList"></div>
   <div id="issExport" style="display:none;margin-top:6px"><button class="primary" id="issDl">Download JSON</button><button id="issCopy">Copy JSON</button><button id="issClear">Clear list</button></div>
 </div>
@@ -1926,10 +1928,14 @@ window.__shot = async (name, pos, target, fov = 55, w = 960, h = 640) => {
     $('issueN').style.display = list.length ? '' : 'none'; $('issueN').textContent = list.length; $('issExport').style.display = list.length ? '' : 'none';
     $('issList').innerHTML = ''; list.forEach((it, i) => {
       const d = document.createElement('div'); d.className = 'item';
-      d.innerHTML = '<img alt=""><div class="t"><button class="x" title="Remove">×</button><b></b><div class="muted"></div><div></div></div>';
+      d.innerHTML = '<img alt=""><div class="t"><button class="x" title="Remove">×</button><b></b><div class="muted"></div><div></div><div class="st muted"></div></div>';
       d.querySelector('img').src = it.screenshot; d.querySelector('b').textContent = it.category;
       d.querySelector('.muted').textContent = (it.building || 'no building in view') + ' · facing ' + it.camera.facing;
-      d.querySelector('.t > div:last-child').textContent = it.note; d.querySelector('.x').onclick = () => { list.splice(i, 1); save(); render(); };
+      d.querySelector('.t > div:nth-of-type(2)').textContent = it.note;
+      const st = d.querySelector('.st'); if (it.issue) { st.className = 'st ok'; st.textContent = 'Sent ✓ (report #' + it.issue + ')'; }
+      else if (it.sending) st.textContent = 'Sending…';
+      else { st.className = 'st err'; st.textContent = 'Not sent' + (it.sendError ? ': ' + it.sendError : '') + ' '; const b = document.createElement('button'); b.textContent = 'Retry'; b.onclick = () => send(it); st.appendChild(b); }
+      d.querySelector('.x').onclick = () => { list.splice(i, 1); save(); render(); };
       $('issList').appendChild(d); });
   }
   function setSpot(h) {
@@ -1952,8 +1958,17 @@ window.__shot = async (name, pos, target, fov = 55, w = 960, h = 640) => {
       camera: { position: pos.map((v) => +v.toFixed(2)), target: tgt.map((v) => +v.toFixed(2)), fov: camera.fov, mode: mode === 'orbit' ? 'fly' : 'walk',
         heading: deg, facing: word, pitch: Math.round(Math.asin(dir.y) * 180 / Math.PI), latLon: toLatLon(pos[0], pos[2]) },
       link: viewLink(pos, tgt, camera.fov), viewport: [innerWidth, innerHeight], screenshot: shot });
-    save(); $('issNote').value = ''; setSpot(null); render();
+    save(); $('issNote').value = ''; setSpot(null); render(); send(list[list.length - 1]);
   }
+  async function send(it) { // file the report on the server (a Netlify function opens a GitHub issue); the local copy stays either way
+    it.sending = true; it.sendError = ''; render();
+    try {
+      const r = await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...it, website: $('issWeb').value, page: location.origin + location.pathname }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || 'server said ' + r.status); it.issue = j.issue || true;
+    } catch (e) { it.sendError = /Failed to fetch|NetworkError|server said 404/.test(e.message) ? 'reporting is not available here; use Download JSON' : e.message; }
+    it.sending = false; save(); render();
+  }
+  list.forEach((it) => { it.sending = false; });
   function payload() {
     return JSON.stringify({ schema: 'virtualcmu-issues/1', site: location.origin + location.pathname, exported: new Date().toISOString(), userAgent: navigator.userAgent,
       frame: 'metres: x east, y up, z south of the origin; camera.heading is a compass bearing (0 = north)', origin: O, issues: list }, null, 1);
