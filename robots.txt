@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://virtualcmu.jaredscottcohen.com/sitemap.xml
