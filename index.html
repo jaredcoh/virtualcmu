@@ -126,6 +126,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const data = await (await fetch('campus.json')).json();
 document.getElementById('loading').remove();
@@ -813,6 +814,30 @@ const surfaces = []; // extra walkable surfaces: (x, z) -> height or null (stair
 if (window.__rotunda) circles.push(window.__rotunda);
 for (const b of data.buildings) if (b.arcade) for (const [x, z] of b.arcade.cols) circles.push([x, z, b.arcade.r]);
 const inPoly = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { if (((p[i][1] > z) !== (p[j][1] > z)) && (x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0])) c = !c; } return c; };
+// Football goal posts at both ends of the Gesling field: yellow gooseneck post, crossbar at 10 ft, uprights 18.5 ft apart
+if (stadiumField) { const P = bilin(stadiumField.Q), yel = new THREE.MeshStandardMaterial({ color: '#f2c200', roughness: 0.5, metalness: 0.2 });
+  for (const v of [0, 1]) { const c = P(0.5, v), inn = P(0.5, 0.5), g = new THREE.Group(); g.position.set(c[0], groundAt(c[0], c[1]), c[1]); g.rotation.y = Math.atan2(c[0] - inn[0], c[1] - inn[1]);
+    const cyl = (r, h, x, y, rz) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 8), yel); m.position.set(x, y, 0); if (rz) m.rotation.z = Math.PI / 2; g.add(m); m.castShadow = true; };
+    cyl(0.1, 3.05, 0, 1.52); cyl(0.07, 5.64, 0, 3.05, true); for (const x of [-2.82, 2.82]) cyl(0.04, 6.1, x, 6.1);
+    scene.add(g); circles.push([c[0], c[1], 0.5]); } }
+// Parked cars (Kenney Car Kit, CC0): one InstancedMesh per model, in the stalls the lot lines already mark
+{ const free = (x, z) => !data.buildings.some((b) => inPoly(x, z, b.outer)), mods = ['sedan', 'suv', 'hatchback-sports', 'van', 'taxi', 'delivery'], loader = new GLTFLoader(), parts = [];
+  for (const m of mods) { try { const gl = await loader.loadAsync('models/' + m + '.glb'); gl.scene.updateMatrixWorld(true); const gs = []; let mat;
+      gl.scene.traverse((o) => { if (!o.isMesh) return; const ge = o.geometry.clone().applyMatrix4(o.matrixWorld).toNonIndexed(); for (const k of Object.keys(ge.attributes)) if (!['position', 'normal', 'uv'].includes(k)) ge.deleteAttribute(k); gs.push(ge); mat = mat || o.material; });
+      if (gs.length) { const ge = mergeGeometries(gs); parts.push({ ge, mat }); } } catch (e) { console.warn('car model', m, e); } }
+  if (parts.length) { const r = rnd(77), mats = parts.map(() => []), SC = 1.4, inL = (x, z, p) => inPoly(x, z, p);
+    for (const a of data.areas) if (a.t === 'parking' && Math.abs(area(a.outer)) > 250) {
+      const o = a.outer; let best = null; for (let i = 0; i < o.length; i++) { const p = o[i], q = o[(i + 1) % o.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (!best || L > best.L) best = { L, ux: (q[0] - p[0]) / L, uz: (q[1] - p[1]) / L }; }
+      const { ux, uz } = best, vx = -uz, vz = ux; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      for (const [x, z] of o) { const u = x * ux + z * uz, v = x * vx + z * vz; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+      const W = (u, v) => [u * ux + v * vx, u * uz + v * vz];
+      for (let v = v0 + 1; v + 11 < v1; v += 18) for (const [vc, dir] of [[v + 2.75, 1], [v + 8.25, -1]]) for (let u = u0 + 1.5; u < u1 - 1; u += 2.7) {
+        if (r() < 0.5) continue; const uc = u + 1.35, [x, z] = W(uc, vc);
+        if (![[0, 0], [0, 2], [0, -2], [1, 0], [-1, 0]].every(([du, dv]) => inL(...W(uc + du, vc + dv), o))) continue; if (!free(x, z)) continue;
+        const k = Math.floor(r() * r() * parts.length * 1.0), y = groundAt(x, z), mm = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(vx * dir, vz * dir) + (r() < 0.2 ? Math.PI : 0)), new THREE.Vector3(SC, SC, SC));
+        mats[k].push(mm); circles.push([x, z, 1.1]); } }
+    parts.forEach((p, i) => { if (!mats[i].length) return; const im = new THREE.InstancedMesh(p.ge, p.mat, mats[i].length); mats[i].forEach((m, j) => im.setMatrixAt(j, m)); im.castShadow = true; im.receiveShadow = true; scene.add(im); });
+    window.__cars = mats.map((m) => m.length); } }
 function collide(p, rad) {
   for (const c of colliders) {
     if (p.x < c.x0 - rad || p.x > c.x1 + rad || p.z < c.z0 - rad || p.z > c.z1 + rad) continue;
