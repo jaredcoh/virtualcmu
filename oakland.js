@@ -215,6 +215,41 @@ function buildChapel(o, y0, b) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); add(g, slate, 0, 0, 0);
   const top = Math.max(b.hMax || 0, 60); add(new THREE.CylinderGeometry(2.4, 3, 12, 8), pale, c[0], y0 + eave + 12, c[1]); add(new THREE.ConeGeometry(2.2, top - eave - 18, 8), slate, c[0], y0 + eave + 18 + (top - eave - 18) / 2, c[1]);
 }
+// Mellon Institute (Carnegie Mellon's Mellon College of Science), from open photos: a granite base, monolithic Ionic columns
+// all the way round, solid cut-off corners, a deep entablature, a low attic and a broad flight of steps on Fifth Avenue.
+function buildMellon(o, y0, top) {
+  const M = (c, r = 0.88) => new THREE.MeshStandardMaterial({ color: c, roughness: r, side: THREE.DoubleSide });
+  const stone = M('#cfc6b0'), shade = M('#8f897b'), granite = M('#9d8f85'), glass = M('#26303a', 0.3), roofing = M('#98958d');
+  stone.emissive.set('#2a261c'); // warm limestone, also on the shaded sides
+  const add = (g, m, x, y, z, ry = 0) => { const k = new THREE.Mesh(g, m); k.position.set(x, y, z); k.rotation.y = ry; k.castShadow = k.receiveShadow = true; scene.add(k); return k; };
+  // the outline with straight-through points removed
+  const R = o.filter((q, i) => { const a = o[(i - 1 + o.length) % o.length], c = o[(i + 1) % o.length], u = [q[0] - a[0], q[1] - a[1]], v = [c[0] - q[0], c[1] - q[1]]; return Math.abs(u[0] * v[1] - u[1] * v[0]) / (Math.hypot(...u) * Math.hypot(...v) || 1) > 0.12; });
+  const E = R.map((a, i) => { const b = R[(i + 1) % R.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; let n = [t[1], -t[0]]; if (pin((a[0] + b[0]) / 2 + n[0] * 0.5, (a[1] + b[1]) / 2 + n[1] * 0.5, R)) n = [-n[0], -n[1]]; return { a, b, L, t, n, ang: Math.atan2(n[0], n[1]) }; });
+  const inset = (d) => E.map((e, i) => { const f = E[(i - 1 + E.length) % E.length], p = [e.a[0] - e.n[0] * d, e.a[1] - e.n[1] * d], q = [f.a[0] - f.n[0] * d, f.a[1] - f.n[1] * d], den = f.t[0] * e.t[1] - f.t[1] * e.t[0] || 1e-6, k = ((p[0] - q[0]) * e.t[1] - (p[1] - q[1]) * e.t[0]) / den; return [q[0] + f.t[0] * k, q[1] + f.t[1] * k]; });
+  const slab = (ring, ya, yb, m) => add(new THREE.ExtrudeGeometry(new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: yb - ya, bevelEnabled: false }).rotateX(-Math.PI / 2), m, 0, ya, 0);
+  const front = E.filter((e) => e.L > 20).reduce((a, e) => (e.n[1] > a.n[1] ? e : a));
+  const at = (e, along, out) => [e.a[0] + e.t[0] * along + e.n[0] * out, e.a[1] + e.t[1] * along + e.n[1] * out];
+  const floor = Math.max(y0 + 2.5, groundAt(...at(front, front.L / 2, 9)) + 3.2), colTop = top - 4.6;
+  slab(inset(-0.7), y0 - 1.5, floor - 0.5, granite); slab(inset(-0.2), floor - 0.5, floor, stone);
+  slab(inset(3.0), floor, colTop, shade);                                   // wall behind the columns
+  for (const e of E) {
+    const box = (along, out, w, h, d, y, m) => { const [x, z] = at(e, along, out); add(new THREE.BoxGeometry(w, h, d), m, x, y, z, e.ang); };
+    if (e.L <= 20) { box(e.L / 2, -1.6, e.L + 0.4, colTop - floor, 3.2, (floor + colTop) / 2, stone); continue; } // corner
+    const pier = 3.4; for (const u of [pier / 2, e.L - pier / 2]) box(u, -1.6, pier, colTop - floor, 3.2, (floor + colTop) / 2, stone);
+    const span = e.L - 2 * pier, n = Math.max(2, Math.round(span / 3.9)), step = span / n, H = colTop - floor;
+    for (let i = 0; i < n; i++) { const u = pier + step * (i + 0.5), [x, z] = at(e, u, -1.1);
+      add(new THREE.CylinderGeometry(0.7, 0.84, H - 1.1, 16), stone, x, floor + 0.4 + (H - 1.1) / 2, z);
+      box(u, -1.1, 2.1, 0.4, 2.1, floor + 0.2, stone); box(u, -1.1, 2.0, 0.35, 1.9, colTop - 0.18, stone);
+      for (const side of [-0.72, 0.72]) { const [vx, vz] = at(e, u + side, -1.1); add(new THREE.CylinderGeometry(0.36, 0.36, 1.8, 10).rotateX(Math.PI / 2), stone, vx, colTop - 0.6, vz, e.ang); } }
+    for (let i = 0; i <= n; i++) for (let k = 0; k < 4; k++) box(pier + step * i, -2.95, 1.3, H / 4 - 1.5, 0.15, floor + H / 4 * (k + 0.5), glass);
+  }
+  slab(R, colTop, colTop + 1.5, stone); slab(inset(-0.25), colTop + 1.5, colTop + 1.8, shade); slab(R, colTop + 1.8, colTop + 2.9, stone);
+  slab(inset(-0.9), colTop + 2.9, colTop + 3.6, stone); slab(inset(0.4), colTop + 3.6, top, stone);   // cornice and parapet
+  slab(inset(1.2), top, top + 0.15, roofing); slab(inset(9), top, top + 3.8, stone); slab(inset(10), top + 3.8, top + 4.0, roofing); // set-back attic
+  // front steps
+  const g = groundAt(...at(front, front.L / 2, 9)), n = Math.max(6, Math.round((floor - g) / 0.17)), w = front.L * 0.62;
+  for (let i = 0; i < n; i++) { const h = floor - g - (floor - g) * i / n, [x, z] = at(front, front.L / 2, 0.7 + (i + 0.5) * 0.36); add(new THREE.BoxGeometry(w, h + 1, 0.37), granite, x, g - 1 + (h + 1) / 2, z, front.ang); }
+}
 function flushLidar() { const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
   const t = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.85 }), TRIM.length), col = new THREE.Color();
   const Qp = new THREE.Quaternion(), Zax = new THREE.Vector3(0, 0, 1); TRIM.forEach(([x, y, z, a, w, h, d, c, pitch = 0], i) => { t.setMatrixAt(i, M.compose(P.set(x, y, z), Q.setFromAxisAngle(Y, a).multiply(Qp.setFromAxisAngle(Zax, pitch)), S.set(w, h, d))); t.setColorAt(i, col.set(c)); }); t.frustumCulled = false; t.castShadow = true; scene.add(t); }
@@ -225,6 +260,7 @@ data.buildings.forEach((b, bIdx) => {
   b.i = bIdx; const o = b.outer.slice(0, -1); if (o.length < 3) return; const id = b.id, r = hash(id), R = b.roof;
   const y0 = Math.min(...o.map((p) => groundAt(p[0], p[1]))) - 0.2; const shape = new THREE.Shape(o.map(([x, z]) => new THREE.Vector2(x, -z)));
   if (/Cathedral of Learning/.test(nmOf(b))) { buildCathedral(o, y0); solids.push(o); return; }
+  if (/Mellon Institute/.test(nmOf(b))) { buildMellon(o, y0, roofsL[bIdx] ? roofsL[bIdx].base + 22.5 : y0 + 24); solids.push(o); return; }
   if (roofsL[bIdx] && specFor(b).custom === 'chapel') { buildChapel(o, y0, b); solids.push(o); return; }
   if (roofsL[bIdx]) { buildLidar(b, roofsL[bIdx]); solids.push(o); return; }
   let eave = Math.max(2.6, (b.h || 5) - 1.5), roofGeo = null;
@@ -265,9 +301,9 @@ const ribbon = (pts, w, lift, off, col, cache) => { const P = []; for (let i = 0
   const pos = [], idx = []; for (let i = 0; i < P.length; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]; let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const nx = -dz, nz = dx, cx = P[i][0] + nx * off, cz = P[i][1] + nz * off;
     for (const sd of [-1, 1]) { const x = cx + nx * sd * w / 2, z = cz + nz * sd * w / 2; pos.push(x, (BR.some((br) => pin(x, z, br.p) && Math.abs(dx * br.u[0] + dz * br.u[1]) < 0.75) ? terrAt(x, z) : groundAt(x, z)) + lift, z); } if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); } }
   const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gm.setIndex(idx); gm.computeVertexNormals(); const m = new THREE.Mesh(gm, mat(col, cache)); m.receiveShadow = true; scene.add(m); return m; };
-const rdM = {}; const MOTOR = ['residential', 'tertiary', 'service', 'unclassified'];
+const rdM = {}; const MOTOR = ['primary', 'secondary', 'secondary_link', 'primary_link', 'residential', 'tertiary', 'service', 'unclassified'];
 for (const r of data.roads) { if (!MOTOR.includes(r.k) || r.p.length < 2 || r.p.some(([x, z]) => x > BOX[0] && x < BOX[2] && z > BOX[1] && z < BOX[3])) continue; ribbon(r.p, r.w, 0.07, 0, '#4b4b4f', rdM); if (r.k !== 'service') for (const sd of [-1, 1]) ribbon(r.p, 0.35, 0.16, sd * (r.w / 2 + 0.1), '#c4c1b8', rdM);
-  if (r.k === 'tertiary') ribbon(r.p, 0.18, 0.09, 0, '#e3b93a', rdM); }
+  if (['tertiary', 'secondary', 'primary'].includes(r.k)) ribbon(r.p, 0.18, 0.09, 0, '#e3b93a', rdM); }
 // bridge structures
 { const M = (c, r = 0.9) => new THREE.MeshStandardMaterial({ color: c, roughness: r, side: THREE.DoubleSide }), conc = M('#a9a398'), tan = M('#b3a68f'), rust = M('#4a3a33', 0.6), steel = M('#8a744e', 0.55);
   const beam = (p, q, w, h, m) => { const d = new THREE.Vector3().subVectors(q, p), k = new THREE.Mesh(new THREE.BoxGeometry(w, h, d.length()), m); k.position.addVectors(p, q).multiplyScalar(0.5); k.lookAt(q); k.castShadow = k.receiveShadow = true; scene.add(k); };
