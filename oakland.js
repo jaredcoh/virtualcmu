@@ -1,7 +1,7 @@
 // The surroundings of the campus: Pitt, the Cathedral of Learning, Schenley, Centre Avenue and Forbes west, from OpenStreetMap
 // and USGS 3DEP lidar. Generated from the Oakland viewer; data/*.json come from tools/export_oakland.py.
-export async function buildOakland({ THREE, mergeGeometries, renderer, parent, decks }) {
-const get = async (f) => { const r = await fetch('oakland/' + f); if (!r.ok) throw new Error('oakland/' + f + ' ' + r.status); return r.json(); };
+export async function buildOakland({ THREE, mergeGeometries, renderer, parent, decks, dir = 'oakland', res = 4096 }) {
+const get = async (f) => { const r = await fetch(dir + '/' + f); if (!r.ok) throw new Error(dir + '/' + f + ' ' + r.status); return r.json(); };
 const [data, roofsL, wingsL, cathParts, bridgeList, spec] = await Promise.all(['area.json', 'roofs.json', 'wings.json', 'cathedral.json', 'bridges.json', 'facades.json'].map(get));
 const T = data.terrain, BOX = data.box, scene = new THREE.Group(); parent.add(scene);
 const breathe = () => new Promise((res) => setTimeout(res, 0)), pause = [];
@@ -16,7 +16,7 @@ for (const br of BR) { const half = Math.max(1, (br.w1 - br.w0) / 2 - 0.4), m = 
   decks.push({ ax: br.A[0] + ox, az: br.A[1] + oz, bx: br.B[0] + ox, bz: br.B[1] + oz, ya: br.ya, yb: br.yb, half, len: br.L }); }
 const W = (T.nx - 1) * T.step, Hh = (T.nz - 1) * T.step;
 // ground texture painted from the map: land use, water, roads and paths
-const CW = Math.min(4096, renderer.capabilities.maxTextureSize), CH = Math.round(CW * Hh / W), cv = document.createElement('canvas'); cv.width = CW; cv.height = CH; const g = cv.getContext('2d'), sx = CW / W;
+const CW = Math.min(res, renderer.capabilities.maxTextureSize), CH = Math.round(CW * Hh / W), cv = document.createElement('canvas'); cv.width = CW; cv.height = CH; const g = cv.getContext('2d'), sx = CW / W;
 const px = ([x, z]) => [(x - T.x0) * sx, (z - T.z0) * sx];
 const fill = (ring, col) => { g.fillStyle = col; g.beginPath(); ring.forEach((p, i) => i ? g.lineTo(...px(p)) : g.moveTo(...px(p))); g.closePath(); g.fill(); };
 g.fillStyle = '#6f9450'; g.fillRect(0, 0, CW, CH);

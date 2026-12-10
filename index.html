@@ -90,7 +90,7 @@
   <div class="muted" id="help"></div>
   <div class="muted" style="margin-top:6px">Map data © OpenStreetMap contributors. Terrain: AWS Terrain Tiles. Heights: USGS 3DEP lidar.</div>
   <details id="about"><summary>About this model</summary>
-    <p>Virtual CMU is an interactive 3D model of Carnegie Mellon University’s campus in Pittsburgh, Pennsylvania. It also covers the surrounding Oakland neighbourhood, including the University of Pittsburgh and the Cathedral of Learning. Walk the Cut and the Mall as a person or fly over the campus, from Hamerschlag Hall and the College of Fine Arts to the Gates Center, Cohon University Center and Kraus Campo. Building heights and rooftops come from the USGS 2019 laser scan of Allegheny County; footprints, paths and trees from OpenStreetMap and the scan; facades are matched to photographs.</p>
+    <p>Virtual CMU is an interactive 3D model of Carnegie Mellon University’s campus in Pittsburgh, Pennsylvania. It also covers the surrounding Oakland neighbourhood, including the University of Pittsburgh and the Cathedral of Learning, and runs east to Chatham University in Shadyside. Walk the Cut and the Mall as a person or fly over the campus, from Hamerschlag Hall and the College of Fine Arts to the Gates Center, Cohon University Center and Kraus Campo. Building heights and rooftops come from the USGS 2019 laser scan of Allegheny County; footprints, paths and trees from OpenStreetMap and the scan; facades are matched to photographs.</p>
     <p>An independent model, not affiliated with or endorsed by Carnegie Mellon University. See something wrong? Use the <b>Something wrong?</b> button to report it.</p>
     <h2>Buildings in the model</h2><ul><li>1094 Devon</li><li>ANSYS Hall</li><li>Alumni Hall</li><li>Alumni House</li><li>Baker Hall</li><li>Boss House</li><li>Bramer House</li><li>Center for Technology Transfer and Enterprise Creation</li><li>Cohon University Center</li><li>Collaborative Innovation Center</li><li>College of Fine Arts</li><li>Cyert Hall</li><li>Delta Tau Delta House</li><li>Doherty Hall</li><li>Donner House</li><li>East Campus Garage</li><li>Facilities Management Services Building</li><li>Forbes Beeler Apartments</li><li>Gates Center for Computer Science</li><li>Hall of the Arts</li><li>Hamburg Hall</li><li>Hamerschlag Hall</li><li>Hamerschlag House</li><li>Henderson House</li><li>Highmark Center</li><li>Hillman Center for Future Generation Technologies</li><li>Hunt Library</li><li>Information Networking Institute</li><li>Margaret Morrison Carnegie Hall</li><li>McGill House</li><li>Mudge House</li><li>Stever House</li><li>Morewood E-Tower</li><li>Morewood Gardens</li><li>Newell-Simon Hall</li><li>Park Mansions</li><li>Porter Hall</li><li>Posner Hall</li><li>Purnell Center for the Arts</li><li>Resnik House</li><li>Roberts Engineering Hall</li><li>Scaife Hall</li><li>Scobell House</li><li>Scott Hall</li><li>Smith Hall</li><li>TCS Hall</li><li>Tartans Pavilion</li><li>Tepper School of Business</li><li>Warner Hall</li><li>Wean Hall</li><li>Welch House</li><li>West Wing</li></ul>
   </details>
@@ -164,11 +164,11 @@ scene.add(sun); scene.add(sun.target);
 
 // ---------- terrain ----------
 const T = data.terrain;
-let OAK = null; // the surroundings (oakland.js), loaded after the campus
+let OAK = null, CHAT = null; // the surroundings (oakland.js): Pitt side, then Chatham to the east, loaded after the campus
 const H = T.h;
 let hMin = Infinity; for (const r of H) for (const v of r) hMin = Math.min(hMin, v);
 function rawGround(x, z) {
-  if (OAK && (x < T.x0 || z < T.z0 || x > T.x0 + (T.nx - 1) * T.step || z > T.z0 + (T.nz - 1) * T.step)) return OAK.terrAt(x, z);
+  if (OAK && (x < T.x0 || z < T.z0 || x > T.x0 + (T.nx - 1) * T.step || z > T.z0 + (T.nz - 1) * T.step)) return (CHAT && x > 522 ? CHAT : OAK).terrAt(x, z);
   let fx = (x - T.x0) / T.step, fz = (z - T.z0) / T.step;
   fx = Math.max(0, Math.min(T.nx - 1.001, fx)); fz = Math.max(0, Math.min(T.nz - 1.001, fz));
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
@@ -2356,7 +2356,7 @@ function applyViewHash() {
 }
 applyViewHash(); addEventListener('hashchange', applyViewHash);
 // ---------- Pitt and the rest of Oakland around the campus: loaded after the campus is up ----------
-import('./oakland.js').then((m) => m.buildOakland({ THREE, mergeGeometries, renderer, parent: scene, decks })).then((o) => {
+let m_; import('./oakland.js').then((m) => (m_ = m).buildOakland({ THREE, mergeGeometries, renderer, parent: scene, decks })).then((o) => {
   OAK = o;
   for (const p of o.solids) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } colliders.push({ r: p, x0, x1, z0, z1 }); }
   const at = (re) => o.data.buildings.find((b) => re.test(b.tags.name || ''));
@@ -2366,6 +2366,14 @@ import('./oakland.js').then((m) => m.buildOakland({ THREE, mergeGeometries, rend
     addView(label, label, back, label === 'Cathedral of Learning' ? 120 : 60, label === 'One on Centre' ? 3.14 : 0.9);
   }
   window.__oakland = o;
+  return m_.buildOakland({ THREE, mergeGeometries, renderer, parent: scene, decks, dir: 'chatham', res: 2048 }).then((c) => {
+    CHAT = c;
+    for (const p of c.solids) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } colliders.push({ r: p, x0, x1, z0, z1 }); }
+    const b = c.data.buildings.find((q) => q.tags.name === 'Jennie King Mellon Library');
+    if (b) { const cx = b.outer.reduce((a, q) => a + q[0], 0) / b.outer.length, cz = b.outer.reduce((a, q) => a + q[1], 0) / b.outer.length;
+      centroids['Chatham University'] = [cx, cz, c.terrAt(cx, cz), c.terrAt(cx, cz) + 20, b.outer]; addView('Chatham University', 'Chatham University', 220, 55, 0.7); }
+    window.__chatham = c;
+  });
 }).catch((e) => console.warn('surroundings failed to load', e));
 window.__cmu = { groundAt, surfaceAt, collide, bridgeClamp, camera, orbit, VIEWS, centroids, scene, renderer, setMode, player, get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, set camDist(v) { camDist = v; } };
 </script>
