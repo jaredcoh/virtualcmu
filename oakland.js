@@ -40,14 +40,14 @@ const groundMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
 const terrain = new THREE.Mesh(geo, groundMat); terrain.position.set(T.x0 + W / 2, 0, T.z0 + Hh / 2); terrain.receiveShadow = true; scene.add(terrain);
 // buildings: walls up to the eaves, roofs rebuilt from the lidar height grid (real hips, gables and flat roofs)
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 1000) / 1000; };
-const TOWN = ['#7a3f34', '#6e3a30', '#8a4a3b', '#5c3b36', '#7a3f34', '#3b3f46', '#9a6a4f', '#6e3a30'], APT = ['#a58a6f', '#8c4a3c', '#9b7a5e', '#8a5a48'];
-const LIME = ['#cfc8b2', '#c7bfa8', '#d4ceba'], PBRICK = ['#a8805f', '#9c7556', '#b08a68', '#8f6a50'], CBRICK = ['#9a4a3a', '#8f4435', '#a5533f', '#8a4a3c', '#9a4a3a'];
+const TOWN = ['#8e4b3c', '#7d4336', '#9d5844', '#5c3b36', '#8e4b3c', '#a7714f', '#b8955f', '#7d4336'], APT = ['#b59564', '#93503f', '#c2ad88', '#9d6a4c'];
+const LIME = ['#bdb6a3', '#b1aa98', '#c4bfb0'], PBRICK = ['#a7714f', '#9d6a4c', '#b59564', '#8e4b3c'], CBRICK = ['#93503f', '#8e4b3c', '#9d5844', '#7d4336', '#93503f'];
 const nmOf = (b) => (b.tags && b.tags.name) || '';
 const isLime = (b) => /Cathedral of Learning|Heinz Memorial|Soldiers and Sailors|Carnegie Museum|Frick|Mellon Institute|Stephen Foster/i.test(nmOf(b));
 const wallFor = (b, ar, r) => { const n = nmOf(b); if (isLime(b)) return LIME[Math.floor(r * 3)]; if (/Gates Center|Hamerschlag|Newell|Purnell|Scott Hall|Posner Center|Cohon/i.test(n)) return '#b9b6ae'; return b.east ? CBRICK[Math.floor(r * CBRICK.length)] : PBRICK[Math.floor(r * PBRICK.length)]; };
 const wallCol = (ar, r) => '#a8805f';
 const roofCol = (ar, r) => ar > 3000 ? '#8e9094' : ar > 1200 ? '#5b6068' : ['#6d7075', '#7a7d82', '#5d6065', '#85888c'][Math.floor(r * 4)];
-const IWALL = ['#3b3f46', '#4a4f57', '#5b6068', '#2f333a', '#8b8f93', '#b9a889', '#3b3f46'], IROOF = ['#5a5e63', '#6a6e73', '#8a8d90']; // street view: orange-red brick, white trim, light-grey low-slope metal roofs // campus buildings from the aerial: maroon brick and cream stucco walls, white flat roofs
+const IWALL = ['#a9a499', '#b59564', '#93503f', '#c2ad88', '#bfb8a8', '#9d6a4c', '#a9a499'], IROOF = ['#7e7c77', '#8f8d87', '#a6a39b'];
 const WALLS = ['#e8d8b8', '#efe2c8', '#f2e6d0', '#e5c9a8', '#f4efe4', '#dcc7a0', '#e9cdb4', '#d9d2c0'], ROOFS = ['#c98370', '#c27a63', '#cf8a6e', '#bf7660', '#c98370', '#a58a73', '#8f7a68', '#9a8f86', '#d09a7a'];
 // reference: Zillow listings on the street (private reference): stucco in cream/beige/peach, barrel-tile roofs, brick-paver drives
 const FIXED = {}; // 11012 Pine Lodge Trl: stucco + tile (walls guessed from neighbours)
@@ -55,7 +55,7 @@ const wallM = {}, roofM = {}; const mat = (c, o, fs) => o[c] || (o[c] = new THRE
 const edgeD = (x, z, p) => { let m = 1e9; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const ax = p[j][0], az = p[j][1], ex = p[i][0] - ax, ez = p[i][1] - az, l2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2)); m = Math.min(m, Math.hypot(x - ax - ex * t, z - az - ez * t)); } return m; };
 // Cathedral of Learning: 163 m (535 ft). Massing from OpenStreetMap building parts; Gothic pier and window rhythm judged by eye from elevations.
 function buildCathedral(o, y0) {
-  const stone = new THREE.MeshStandardMaterial({ color: '#ddd3b8', emissive: '#2e2a20', roughness: 0.92 }), pier = new THREE.MeshStandardMaterial({ color: '#ebe3ce', emissive: '#363125', roughness: 0.9 }), glass = new THREE.MeshStandardMaterial({ color: '#232a30', roughness: 0.25, metalness: 0.3, side: THREE.DoubleSide }), slate = new THREE.MeshStandardMaterial({ color: '#4d5256', roughness: 0.85 });
+  const stone = new THREE.MeshStandardMaterial({ color: '#c6c0b0', emissive: '#24221c', roughness: 0.92 }), pier = new THREE.MeshStandardMaterial({ color: '#d3cebf', emissive: '#292620', roughness: 0.9 }), glass = new THREE.MeshStandardMaterial({ color: '#232a30', roughness: 0.25, metalness: 0.3, side: THREE.DoubleSide }), slate = new THREE.MeshStandardMaterial({ color: '#4d5256', roughness: 0.85 });
   const add = (geo, m, x, y, z, ry = 0) => { const k = new THREE.Mesh(geo, m); k.position.set(x, y, z); k.rotation.y = ry; k.castShadow = k.receiveShadow = true; scene.add(k); return k; };
   // facade on one wall segment: piers with pinnacles, tall window slots with a pointed head, stone spandrels at each floor
   const face = (ax, az, bx, bz, nx, nz, yb, yt, bay) => { const L = Math.hypot(bx - ax, bz - az); if (L < 2) return; const n = Math.max(1, Math.round(L / bay)), s = L / n, tx = (bx - ax) / L, tz = (bz - az) / L, ang = Math.atan2(nx, nz), H = yt - yb;
@@ -81,16 +81,17 @@ function roofMat(color, kind) {
     const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     return new THREE.MeshStandardMaterial({ map: t, roughness: kind === 'metal' ? 0.55 : 0.9, metalness: kind === 'metal' ? 0.2 : 0, side: THREE.DoubleSide }); })();
 }
-// colours read by eye from Google Earth: facades.json "roofs" for named buildings, a small mixed palette for the rest
+// roofs: facades.json (from open photos) for named buildings, else the OpenStreetMap roof colour, else a small mixed palette
 const roofFor = (b) => { const n = nmOf(b), hit = n && spec.roofs.find((e) => new RegExp(e.match, 'i').test(n) && !(e.west && b.east) && !(e.east && !b.east)); if (hit) return hit;
+  if (b.rcol) return { flat: b.rcol, pitched: b.rcol, mat: 'slate' };
   const h = hash(b.id + 'roof'), small = Math.abs(b.outer.reduce((a, p, i) => { const q = b.outer[(i + 1) % b.outer.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 < 350, list = small ? spec.roofSmall : spec.roofLarge; return list[Math.floor(h * list.length) % list.length]; };
 // Lidar building: roof surface measured by the scan on the exact footprint; facade pattern from facades.json
 const TRIM = [];
 const specFor = (b) => { const n = nmOf(b), m = spec.named.find((e) => new RegExp(e.match, 'i').test(n) && !(e.west && b.east)); return m || (b.east ? spec.east : spec.west); };
-// wall materials read by eye from Google Earth: facades.json "walls" for named buildings, a brick and concrete mix for the rest
+// walls: facades.json (from open photos) for named buildings, else the OpenStreetMap building colour, else a brick and concrete mix
 const lookFor = (b) => { const n = nmOf(b), sp = specFor(b), hit = n && spec.walls.find((e) => new RegExp(e.match, 'i').test(n) && !(e.west && b.east));
   if (hit) return { ...sp, ...hit }; if (n && sp.features) return { surface: 'stone', ...sp };
-  const small = Math.abs(b.outer.reduce((a, p, i) => { const q = b.outer[(i + 1) % b.outer.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 < 350, list = small ? spec.wallSmall : spec.wallLarge; return { ...sp, ...list[Math.floor(hash(b.id + 'wall') * list.length) % list.length] }; };
+  const small = Math.abs(b.outer.reduce((a, p, i) => { const q = b.outer[(i + 1) % b.outer.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 < 350, list = small ? spec.wallSmall : spec.wallLarge; const g = { ...sp, ...list[Math.floor(hash(b.id + 'wall') * list.length) % list.length] }; return b.col ? { ...g, wall: b.col } : g; };
 // one window bay (bay x floor) painted once: the wall surface first, then the window arrangement
 function wallTexture(c, style, surface) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d'), tone = (k) => new THREE.Color(c).offsetHSL(0, 0, k).getStyle(); let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -163,7 +164,8 @@ function addFeatures(b, R, sp) {
   const ext = core.length > 8 ? core : o, us = ext.map((p) => p[0] * U[0] + p[1] * U[1]), ws = ext.map((p) => p[0] * W[0] + p[1] * W[1]), u0 = Math.min(...us), u1 = Math.max(...us), w0 = Math.min(...ws), w1 = Math.max(...ws), cu = (u0 + u1) / 2, cw = (w0 + w1) / 2;
   const at = (u, w) => [U[0] * u + W[0] * w, U[1] * u + W[1] * w];
   const sides = [[at(cu, w1), W, U, u1 - u0], [at(cu, w0), [-W[0], -W[1]], U, u1 - u0], [at(u1, cw), U, W, w1 - w0], [at(u0, cw), [-U[0], -U[1]], W, w1 - w0]].map(([c, n, t, len]) => ({ c, n, t, len, ang: Math.atan2(n[0], n[1]), bearing: (Math.atan2(n[0], -n[1]) * 180 / Math.PI + 360) % 360 }));
-  const pick = (deg) => deg === 'all' ? sides : [sides.reduce((a, s) => Math.abs(((s.bearing - deg + 540) % 360) - 180) < Math.abs(((a.bearing - deg + 540) % 360) - 180) ? s : a)];
+  const byLen = [...sides].sort((p, q) => p.len - q.len);
+  const pick = (deg) => deg === 'all' ? sides : deg === 'ends' ? byLen.slice(0, 2) : deg === 'long' ? byLen.slice(2) : [sides.reduce((a, s) => Math.abs(((s.bearing - deg + 540) % 360) - 180) < Math.abs(((a.bearing - deg + 540) % 360) - 180) ? s : a)];
   const P = (s, along, out) => [s.c[0] + s.t[0] * along + s.n[0] * out, s.c[1] + s.t[1] * along + s.n[1] * out];
   const archShape = (w, h) => { const r = w / 2, sh = new THREE.Shape(); sh.moveTo(-r, 0); sh.lineTo(r, 0); sh.lineTo(r, h - r); sh.absarc(0, h - r, r, 0, Math.PI, false); sh.lineTo(-r, 0); return new THREE.ShapeGeometry(sh, 16); };
   const gable = (s, along, out, y, w, h, depth, m) => { const sh = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, h)]), [x, z] = P(s, along, out - depth); add(new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }), m, x, y, z, s.ang); };
@@ -228,17 +230,6 @@ data.buildings.forEach((b, bIdx) => {
   let eave = Math.max(2.6, (b.h || 5) - 1.5), roofGeo = null;
   const arM2 = 0.5 * Math.abs(o.reduce((q, p, i) => q + p[0] * o[(i + 1) % o.length][1] - o[(i + 1) % o.length][0] * p[1], 0)), inst = true, gymLike = false, FH = 3.3;
   const topH = b.h || 6; let floors = bIdx === 113 ? 2 : topH >= 8.2 ? 2 : topH < 6.8 ? 1 : (hash(id + 'fl') < 0.5 ? 2 : 1); b.floors = floors; if (inst) { floors = Math.max(1, Math.min(4, Math.round((topH - 0.6) / FH))); b.floors = floors; eave = floors * FH + 0.5; } else eave = floors * 3.1 + 0.3;
-  if (b.rh && /Heinz Memorial/.test(nmOf(b))) { const Rh = b.rh, S = Rh.s, raw = (i, j) => (i < 0 || j < 0 || i >= Rh.w || j >= Rh.h || Rh.z[j * Rh.w + i] < 0) ? 0 : Math.min(170, Math.max(3, Math.round(Rh.z[j * Rh.w + i] / 2 / 3) * 3)), tp = [], wp = [], xcu = ((Math.min(...o.map((p) => p[0])) + Math.max(...o.map((p) => p[0]))) / 2 - Rh.x0) / S - 0.5, hm = true ? raw : (i, j) => { if (!raw(i, j) || !raw(Math.round(2 * xcu - i), j)) return 0; const zN = Math.min(...o.map((p) => p[1])), dn = Rh.z0 + (j + 0.5) * S - zN, dx = Math.abs(Rh.x0 + (i + 0.5) * S - (xcu * S + Rh.x0 + S / 2)); return dn < 14 ? 8 : (dx <= 13 ? 14 : 10); }; // tiers read from the Google Earth views: low front wings, tall central block behind the portico // building 7 (main block with the clock tower) is symmetric about its centreline
-
-    for (let j = 0; j < Rh.h; j++) for (let i = 0; i < Rh.w; i++) { const h = hm(i, j); if (!h) continue; const x0 = Rh.x0 + i * S, z0 = Rh.z0 + j * S, x1 = x0 + S, z1 = z0 + S;
-      tp.push(x0, h, z0, x0, h, z1, x1, h, z0, x1, h, z0, x0, h, z1, x1, h, z1);
-      for (const [di, dj] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const hn = hm(i + di, j + dj); if (hn >= h) continue; const a = di === -1 ? [x0, z0, x0, z1] : di === 1 ? [x1, z0, x1, z1] : dj === -1 ? [x0, z0, x1, z0] : [x0, z1, x1, z1];
-        wp.push(a[0], h, a[1], a[2], h, a[3], a[0], hn, a[1], a[2], h, a[3], a[2], hn, a[3], a[0], hn, a[1]); } }
-    const mk = (arr, col) => { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); gg.computeVertexNormals(); const m2 = new THREE.Mesh(gg, mat(col, roofM)); m2.position.y = y0; m2.castShadow = m2.receiveShadow = true; scene.add(m2); };
-    if (!gymLike) band(o, y0 + Math.max(3.2, Math.min(...[1, 2, 3].map(() => 4.4))) , 0.55); mk(tp, /Cathedral of Learning/.test(nmOf(b)) ? '#7d8a80' : '#8a8f8a'); mk(wp, wallFor(b, arM2, r)); solids.push(o);
-    if (!gymLike) { const sg = o.length; for (let k = 0; k < sg; k++) { const p1 = o[k], p2 = o[(k + 1) % sg], dx = p2[0] - p1[0], dz = p2[1] - p1[1], L = Math.hypot(dx, dz); if (L < 3.4) continue; let nx = dz / L, nz = -dx / L; const mx = (p1[0] + p2[0]) / 2, mz = (p1[1] + p2[1]) / 2; if (pin(mx + nx * 0.3, mz + nz * 0.3, o)) { nx = -nx; nz = -nz; }
-      const n = Math.floor(L / 4.2), ang = Math.atan2(nx, nz); for (let w = 0; w < n; w++) { const t = (w + 0.5) / n, x = p1[0] + dx * t + nx * 0.12, z = p1[1] + dz * t + nz * 0.12, i = Math.floor((x - nx * 1 - Rh.x0) / S), j = Math.floor((z - nz * 1 - Rh.z0) / S), hh = hm(i, j); for (let f = 0; f < Math.max(1, Math.floor((hh - 0.8) / FH)); f++) WIN.push([x, y0 + f * FH + 2.3, z, ang, true]); } } }
-    return; }
   if (R && !inst) { const tn = R.pitch / 12, cap = Math.min(5, Math.max(0.8, topH - eave)), S2 = 0.5, xs = o.map((p) => p[0]), zs = o.map((p) => p[1]), bx0 = Math.min(...xs) - 1, bz0 = Math.min(...zs) - 1, nw = Math.ceil((Math.max(...xs) + 1 - bx0) / S2), nh = Math.ceil((Math.max(...zs) + 1 - bz0) / S2), pos = [], idx = [], vid = new Map();
     const corner = (ci, cj) => { const k = cj * (nw + 1) + ci; if (vid.has(k)) return vid.get(k); const vx = bx0 + ci * S2, vz = bz0 + cj * S2, d2 = pin(vx, vz, o) ? edgeD(vx, vz, o) : 0, y = eave + Math.min(tn * Math.max(0, d2 - 0.3), cap), n = pos.length / 3; pos.push(vx, y, vz); vid.set(k, n); return n; };
     for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) if (pin(bx0 + (i + 0.5) * S2, bz0 + (j + 0.5) * S2, o)) { const a = corner(i, j), c = corner(i + 1, j), d2 = corner(i + 1, j + 1), e = corner(i, j + 1); idx.push(a, e, c, c, e, d2); }
@@ -278,7 +269,7 @@ const rdM = {}; const MOTOR = ['residential', 'tertiary', 'service', 'unclassifi
 for (const r of data.roads) { if (!MOTOR.includes(r.k) || r.p.length < 2 || r.p.some(([x, z]) => x > BOX[0] && x < BOX[2] && z > BOX[1] && z < BOX[3])) continue; ribbon(r.p, r.w, 0.07, 0, '#4b4b4f', rdM); if (r.k !== 'service') for (const sd of [-1, 1]) ribbon(r.p, 0.35, 0.16, sd * (r.w / 2 + 0.1), '#c4c1b8', rdM);
   if (r.k === 'tertiary') ribbon(r.p, 0.18, 0.09, 0, '#e3b93a', rdM); }
 // bridge structures
-{ const M = (c, r = 0.9) => new THREE.MeshStandardMaterial({ color: c, roughness: r, side: THREE.DoubleSide }), conc = M('#a9a398'), tan = M('#b3a68f'), rust = M('#4a3a33', 0.6), steel = M('#a88c42', 0.55);
+{ const M = (c, r = 0.9) => new THREE.MeshStandardMaterial({ color: c, roughness: r, side: THREE.DoubleSide }), conc = M('#a9a398'), tan = M('#b3a68f'), rust = M('#4a3a33', 0.6), steel = M('#8a744e', 0.55);
   const beam = (p, q, w, h, m) => { const d = new THREE.Vector3().subVectors(q, p), k = new THREE.Mesh(new THREE.BoxGeometry(w, h, d.length()), m); k.position.addVectors(p, q).multiplyScalar(0.5); k.lookAt(q); k.castShadow = k.receiveShadow = true; scene.add(k); };
   for (const br of BR) {
     const at = (t, w, dy = 0) => { const x = br.A[0] + br.u[0] * br.L * t + br.n[0] * w, z = br.A[1] + br.u[1] * br.L * t + br.n[1] * w; return new THREE.Vector3(x, br.y(x, z) + dy, z); };
@@ -286,22 +277,13 @@ for (const r of data.roads) { if (!MOTOR.includes(r.k) || r.p.length < 2 || r.p.
     for (const t of THREE.ShapeUtils.triangulateShape(ring, [])) for (const dy of [0.02, -1.1]) for (const i of t) push(ring[i].x, ring[i].y, dy);
     ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; push(p.x, p.y, 0.02); push(q.x, q.y, 0.02); push(q.x, q.y, -1.1); push(p.x, p.y, 0.02); push(q.x, q.y, -1.1); push(p.x, p.y, -1.1); });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const deck = new THREE.Mesh(g, conc); deck.castShadow = deck.receiveShadow = true; scene.add(deck);
-    // edges: concrete parapet with a chain-link fence whose posts curl inwards
-    const link = new THREE.MeshStandardMaterial({ color: '#5a514b', transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
-    for (const [w, inward] of [[br.w0, 1], [br.w1, -1]]) { beam(at(0, w, 0.55), at(1, w, 0.55), 0.55, 1.1, tan);
-      const n = Math.round(br.L / 2.6); for (let i = 0; i <= n; i++) { const t = i / n; beam(at(t, w, 1.1), at(t, w, 3.0), 0.09, 0.09, rust); beam(at(t, w, 3.0), at(t, w + inward * 0.55, 3.35), 0.09, 0.09, rust); }
-      for (const h of [2.1, 3.0]) beam(at(0, w, h), at(1, w, h), 0.06, 0.06, rust); beam(at(0, w, 2.05), at(1, w, 2.05), 0.02, 1.9, link); }
+    // edges: a low parapet and a plain railing
+    for (const w of [br.w0, br.w1]) { beam(at(0, w, 0.3), at(1, w, 0.3), 0.4, 0.6, tan);
+      const n = Math.round(br.L / 2.6); for (let i = 0; i <= n; i++) beam(at(i / n, w, 0.6), at(i / n, w, 1.25), 0.08, 0.08, rust); beam(at(0, w, 1.25), at(1, w, 1.25), 0.08, 0.08, rust); }
     const mid = (br.w0 + br.w1) / 2;
     if (br.w1 - br.w0 > 7) beam(at(0, mid, 0.05), at(1, mid, 0.05), br.w1 - br.w0 - 5.6, 0.04, M('#77757a'));
     if (br.style === 'plain') { // simple deck on concrete piers every 22 m
       for (let k = 1, n = Math.ceil(br.L / 22); k < n; k++) { const top = at(k / n, mid, -1), y = terrAt(top.x, top.z); if (top.y - y > 1) beam(new THREE.Vector3(top.x, y - 0.5, top.z), top, 1.4, 1.4, conc); }
-    } else if (br.style === 'girder') {
-      // barriers between road and sidewalks, double yellow lines and the hatched median
-      for (const w of [br.w0 + 2.6, br.w1 - 2.6]) beam(at(0.01, w, 0.42), at(0.99, w, 0.42), 0.45, 0.85, tan);
-      const yellow = M('#d9a826', 0.7); for (const w of [mid - 1.25, mid - 0.95, mid + 0.95, mid + 1.25]) beam(at(0, w, 0.1), at(1, w, 0.1), 0.14, 0.02, yellow);
-      for (let t = 0.03; t < 0.97; t += 3.2 / br.L) beam(at(t, mid - 0.9, 0.1), at(t + 2 / br.L, mid + 0.9, 0.1), 0.35, 0.02, yellow);
-      for (const w of [br.w0 + 1.5, mid - 3, mid + 3, br.w1 - 1.5]) beam(at(0, w, -1.8), at(1, w, -1.8), 0.7, 1.4, conc);
-      for (const t of [0.32, 0.68]) for (const w of [mid - 4, mid + 4]) { const top = at(t, w, -2.4), y = terrAt(top.x, top.z); if (top.y - y > 1) beam(new THREE.Vector3(top.x, y - 0.5, top.z), top, 1.6, 1.6, conc); }
     } else {
       // steel deck arch: two lattice ribs, posts up to the deck and cross bracing
       const foot = (t, w) => { const p = at(t, w); return terrAt(p.x, p.z) + 1; }, w2 = [br.w0 + 2, br.w1 - 2], N = 16;
@@ -312,14 +294,6 @@ for (const r of data.roads) { if (!MOTOR.includes(r.k) || r.p.length < 2 || r.p.
       for (let i = 0; i <= N; i += 2) { beam(arch[0][i], arch[1][i], 0.25, 0.25, steel); if (i < N) beam(arch[0][i], arch[1][i + 1], 0.16, 0.16, steel); }
     }
   } }
-const accent = (re, fn) => { for (const b of data.buildings) { if (!re.test(nmOf(b))) continue; const o = b.outer.slice(0, -1), y0 = Math.min(...o.map((q) => groundAt(q[0], q[1]))), top = y0 + (b.h || 20);
-  o.forEach((a, k) => { const c = o[(k + 1) % o.length], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz); if (L < 5) return; let nx = dz / L, nz = -dx / L; if (pin((a[0] + c[0]) / 2 + nx * 0.3, (a[1] + c[1]) / 2 + nz * 0.3, o)) { nx = -nx; nz = -nz; }
-    const panel = (d, w, ya, yb, color, out = 0.12, op) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, yb - ya, 0.12), new THREE.MeshStandardMaterial({ color, roughness: op ? 0.15 : 0.8, metalness: op ? 0.35 : 0 })); m.position.set(a[0] + dx / L * d + nx * out, (ya + yb) / 2, a[1] + dz / L * d + nz * out); m.rotation.y = Math.atan2(nx, nz); m.castShadow = m.receiveShadow = true; scene.add(m); };
-    fn(panel, L, y0, top); }); } };
-accent(/Bridge on Forbes/i, (panel, L, y0, top) => { panel(L / 2, L - 0.2, y0, y0 + 7.4, '#2b343b', 0.14, true); for (let d = 0.4; d < L; d += 2.8) panel(d, 0.14, y0, y0 + 7.4, '#171b1e', 0.22); panel(L / 2, L - 0.1, y0 + 7.4, y0 + 8, '#c9ccd0', 0.2);
-  for (let d = 4; d < L - 1; d += 9.5) panel(d, 0.55, y0 + 8.4 + (Math.round(d) % 3), top - 0.6, '#e3c52f', 0.17); });
-accent(/One [Oo]n Cent(re|er)/i, (panel, L, y0, top) => { const n = Math.max(1, Math.round(L / 11)), w = L / n; for (let i = 0; i < n; i++) { const d = i * w + w * 0.12; for (let y = y0 + 4.2; y < top - 4; y += 3.2) { panel(d, w * 0.22, y, y + 3.1, '#33363b', 0.13); panel(d, w * 0.15, y + 0.7, y + 2.5, '#202a35', 0.21, true); } }
-  panel(L / 2, L - 0.2, top - 3.4, top - 0.4, '#3a3d43', 0.15); for (let d = 1.2; d < L - 1; d += 2.8) panel(d, 1.5, top - 2.9, top - 1, '#d8dde2', 0.23, true); panel(L / 2, L, y0, y0 + 3.8, '#23282d', 0.15, true); });
 // one draw call per material instead of one per column, wall or kerb: merge everything that never moves
 { const groups = new Map(), key = (m, g) => [m.type, m.color?.getHexString(), m.map?.uuid, m.roughness, m.metalness, m.side, m.transparent, m.opacity, m.flatShading, m.emissive?.getHexString(), m.depthWrite, Object.keys(g.attributes).sort().join()].join('|');
   scene.updateMatrixWorld(true);
