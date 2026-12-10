@@ -153,7 +153,8 @@ su.turbidity.value = 4; su.rayleigh.value = 1.2; su.mieCoefficient.value = 0.004
 const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(48), THREE.MathUtils.degToRad(215));
 su.sunPosition.value.copy(sunDir);
 
-scene.add(new THREE.HemisphereLight(0xdbe9ff, 0x6b6a52, 1.1));
+const hemi = new THREE.HemisphereLight(0xdbe9ff, 0x6b6a52, 1.1); scene.add(hemi);
+let WX = null; // sky, seasons and live weather (weather.js)
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
 sun.position.copy(sunDir).multiplyScalar(600);
 sun.castShadow = true;
@@ -204,6 +205,14 @@ function groundAt(x, z) {
   return raw + (bestH - raw) * bestW;
 }
 const W = (T.nx - 1) * T.step, D = (T.nz - 1) * T.step;
+let lawnPx = null; // is there lawn here? read from the painted ground, at about 1 m per pixel
+function lawnAt(x, z) {
+  const w = Math.round(W), d = Math.round(D), i = Math.floor((x - T.x0) / W * w), j = Math.floor((z - T.z0) / D * d);
+  if (i < 0 || j < 0 || i >= w || j >= d) return false;
+  if (!lawnPx) { const c = document.createElement('canvas'); c.width = w; c.height = d; const k = c.getContext('2d', { willReadFrequently: true }); k.drawImage(gc, 0, 0, w, d); lawnPx = k.getImageData(0, 0, w, d).data; }
+  const o = (j * w + i) * 4, r = lawnPx[o], gr = lawnPx[o + 1], b = lawnPx[o + 2];
+  return gr > r * 1.15 && gr > b * 1.35 && !(gr > 136 && r < 90); // green, and not a painted sports pitch
+}
 
 // ground texture painted from OSM areas + roads
 const PX = 4; // pixels per meter
@@ -802,6 +811,7 @@ if (centroids['Hamerschlag Hall'] && centroids['College of Fine Arts']) {
   const coneGeo = mergeGeometries([new THREE.ConeGeometry(2.8, 6, 8).translate(0, 5, 0), new THREE.ConeGeometry(2.2, 5, 8).translate(0, 8, 0), new THREE.ConeGeometry(1.4, 4, 8).translate(0, 11, 0)]);
   const barkMat = new THREE.MeshStandardMaterial({ color: '#5b4a3c', roughness: 1 });
   const leafMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true });
+  const needleMat = leafMat.clone(); leafMat.userData.leaves = 'deciduous'; needleMat.userData.leaves = 'evergreen';
   const mk = (geo, mat, list) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)); m.count = list.length; m.castShadow = true; m.receiveShadow = true; scene.add(m); return m; };
   // species, chosen from the measured size and a fixed per-tree hash: small flowering and purple-leaf ornamentals, narrow upright trees,
   // and among the large ones broad oaks, dense maples, airy honey locusts and pyramidal lindens, with some spruces down in the hollow
@@ -826,7 +836,7 @@ if (centroids['Hamerschlag Hall'] && centroids['College of Fine Arts']) {
   }
   conifer.push(...spruce);
   const all = Object.values(groups).flat();
-  const trunks = mk(trunkGeo, barkMat, all), cones = mk(coneGeo, leafMat, conifer), coneTrunks = mk(new THREE.CylinderGeometry(0.2, 0.3, 3, 6).translate(0, 1.5, 0), barkMat, conifer);
+  const trunks = mk(trunkGeo, barkMat, all), cones = mk(coneGeo, needleMat, conifer), coneTrunks = mk(new THREE.CylinderGeometry(0.2, 0.3, 3, 6).translate(0, 1.5, 0), barkMat, conifer);
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   let ti = 0;
   for (const [name, list] of Object.entries(groups)) {
@@ -1073,6 +1083,13 @@ if (data.fence) {
   const g = new THREE.Group(); g.position.set(a[0], groundAt(a[0], a[1]), a[1]); g.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]) - Math.PI / 2;
   const body = new THREE.Mesh(new THREE.BoxGeometry(len, 1.25, 0.45, 1, 1, 1), paint); body.position.set(len / 2, 0.85, 0); g.add(body);
   for (let s = 0; s <= len; s += len / 6) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.7, 0.6), paint); post.position.set(s, 0.85, 0); g.add(post); }
+  const face = (words, bg, ink, back) => { // a freshly painted side, just proud of the posts
+    const c = document.createElement('canvas'); c.width = 2048; c.height = Math.round(2048 * 1.2 / len); const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height);
+    let size = c.height * 0.72; x.font = `bold ${size}px Impact, 'Arial Black', sans-serif`; size *= Math.min(1, c.width * 0.94 / x.measureText(words).width); x.font = `bold ${size}px Impact, 'Arial Black', sans-serif`;
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = size * 0.1; x.strokeStyle = '#111111'; x.strokeText(words, c.width / 2, c.height / 2); x.fillStyle = ink; x.fillText(words, c.width / 2, c.height / 2);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.2), new THREE.MeshStandardMaterial({ map: finish(c), roughness: 0.45 })); m.position.set(len / 2, 0.88, back ? -0.32 : 0.32); if (back) m.rotation.y = Math.PI; g.add(m); };
+  face('WELCOME TO VIRTUAL CMU', '#b5121b', '#ffffff', false);
+  face('CREATED BY JARED COHEN', '#1e468c', '#f2c12e', true);
   landmark(g, 'The Fence');
   for (let s = 0; s <= len; s += 1) circles.push([a[0] + (b[0] - a[0]) * s / len, a[1] + (b[1] - a[1]) * s / len, 0.4]);
 }
@@ -1301,15 +1318,25 @@ function nicheWall(g, xs, R, ys, W, H, z0, wallM, nicheM, domeM) {
     landmark(g, 'College of Fine Arts'); window.__cfaFront = [f.mx, f.mz, f.nx, f.nz];
   }
 }
-{ // Wean Hall: the windowless concrete block jutting out at the far end, lower than the main slab (photos O23, A? gm2_185)
+{ // Wean Hall's "turtle head" (photo wean.jpg): a windowless concrete block held out from the lawn front above head height,
+  // with a sloped neck running down to the ground on its east side, so people can walk under its free end
   const c = centroids['Wean Hall'], h = centroids['Hamerschlag Hall'];
   if (c && h) { const ring = c[4]; let best = null; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!best || L > best.L) best = { a, b, L }; }
     const end = Math.hypot(best.a[0] - h[0], best.a[1] - h[1]) < Math.hypot(best.b[0] - h[0], best.b[1] - h[1]) ? best.a : best.b, other = end === best.a ? best.b : best.a;
     const [ux, uz] = norm([other[0] - end[0], other[1] - end[1]]); let [nx, nz] = [uz, -ux]; const mx = (best.a[0] + best.b[0]) / 2, mz = (best.a[1] + best.b[1]) / 2; if ((mx + nx - c[0]) ** 2 + (mz + nz - c[1]) ** 2 < (mx - c[0]) ** 2 + (mz - c[1]) ** 2) { nx = -nx; nz = -nz; }
-    const along = best.L * 0.24, px = end[0] + ux * along + nx * 5, pz = end[1] + uz * along + nz * 5, y = groundAt(px, pz); // about a quarter along the lawn front (Concept3D drawing)
+    const along = best.L * 0.24, wx = end[0] + ux * along, wz = end[1] + uz * along, y = groundAt(wx + nx * 8, wz + nz * 8); // about a quarter along the lawn front (Concept3D drawing)
     const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; const k = cv.getContext('2d'); k.fillStyle = '#cdbd98'; k.fillRect(0, 0, 128, 128); for (let i = 0; i < 600; i++) { k.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`; k.fillRect(Math.random() * 128, Math.random() * 128, 3, 3); } k.fillStyle = 'rgba(0,0,0,0.08)'; for (let yy = 0; yy < 128; yy += 32) k.fillRect(0, yy, 128, 2);
-    const t = finish(cv); t.repeat.set(3, 3); const cube = new THREE.Mesh(new THREE.BoxGeometry(15, 14, 15), new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }));
-    cube.position.set(px, y + 6, pz); cube.rotation.y = Math.atan2(ux, uz); landmark(cube, 'Wean Hall'); }
+    const t = finish(cv); t.repeat.set(0.2, 0.2); const conc = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 });
+    const W2 = 8.5, TOP = 13, UNDER = 4, WIDE = 9; // half its reach out from the wall, top and underside heights, width along the wall
+    const side = new THREE.Shape(); side.moveTo(-W2, UNDER); side.lineTo(-W2, TOP); side.lineTo(W2, TOP); side.lineTo(W2, -1); side.lineTo(3.4, -1); side.lineTo(-0.4, UNDER); side.closePath();
+    // it juts straight out from the wall: the profile's +x end (the neck) is at the building, the free end is out over the lawn
+    const mid = W2 - 1, cx = wx + nx * mid, cz = wz + nz * mid, head = new THREE.Group(); head.position.set(cx, y, cz); head.rotation.y = Math.atan2(nx, nz) + Math.PI / 2;
+    head.add(new THREE.Mesh(new THREE.ExtrudeGeometry(side, { depth: WIDE, bevelEnabled: false }).translate(0, 0, -WIDE / 2), conc));
+    const slope = Math.atan2(TOP - 3 - UNDER - 1.2, W2 + 0.4), railM = new THREE.MeshStandardMaterial({ color: '#a8997a', roughness: 1 });
+    for (const face of [-1, 1]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(W2 + 0.4, TOP - 3 - UNDER - 1.2), 0.35, 0.2), railM); // the stair line cast into its sides
+      rail.rotation.z = slope; rail.position.set((W2 - 0.4) / 2, (UNDER + 1.2 + TOP - 3) / 2, face * (WIDE / 2 + 0.05)); head.add(rail); }
+    landmark(head, 'Wean Hall');
+    for (let a = 3.6; a <= W2; a += 1.2) for (let d = -WIDE / 2 + 0.6; d < WIDE / 2; d += 1.2) circles.push([cx - nx * a + ux * d, cz - nz * a + uz * d, 0.7]); }
 }
 // group placed on a building face: local x along the face, +z outward, y from the ground at the face middle
 function onFace(f, name) { (window.__faces = window.__faces || []).push([f.mx, f.mz, f.nx, f.nz, f.L, f.c[3]]); const g = new THREE.Group(), y = groundAt(f.mx + f.nx * 3, f.mz + f.nz * 3); g.position.set(f.mx, y, f.mz); g.rotation.y = Math.atan2(f.nx, f.nz); g.userData.H = f.c[3] - y; return g; }
@@ -1578,7 +1605,7 @@ const signMat = (text, bg, fg, W = 1024, H = 128) => { const cv = document.creat
 }
 { // bike racks (inverted-U hoops), bollards, and CMU-style lamp posts
   const steel = new THREE.MeshStandardMaterial({ color: '#a9adb0', roughness: 0.35, metalness: 0.7 }), lampM = new THREE.MeshStandardMaterial({ color: '#1c1d1e', roughness: 0.5, metalness: 0.4 });
-  const globeM = new THREE.MeshStandardMaterial({ color: '#f6f3ea', emissive: '#fff6dd', emissiveIntensity: 0.3, roughness: 0.3 });
+  const globeM = new THREE.MeshStandardMaterial({ color: '#f6f3ea', emissive: '#fff6dd', emissiveIntensity: 0.3, roughness: 0.3 }); globeM.userData.lamp = true;
   const hoop = mergeGeometries([0, 1, 2, 3, 4].map((i) => new THREE.TorusGeometry(0.4, 0.025, 6, 12, Math.PI).translate(0, 0.45, 0).rotateY(Math.PI / 2).translate(i * 0.9 - 1.8, 0, 0)));
   const legs = mergeGeometries([0, 1, 2, 3, 4].flatMap((i) => [-0.4, 0.4].map((z) => new THREE.CylinderGeometry(0.025, 0.025, 0.45, 6).translate(i * 0.9 - 1.8, 0.225, z))));
   const rackGeo = mergeGeometries([hoop, legs]);
@@ -1993,7 +2020,7 @@ addEventListener('mousemove', (e) => {
     const locked = document.pointerLockElement === cvs;
     if (locked || dragging) {
       const dx = locked ? e.movementX : e.clientX - lx, dy = locked ? e.movementY : e.clientY - ly;
-      camYaw -= dx * 0.0035; camPitch = Math.max(-0.35, Math.min(1.2, camPitch + dy * 0.0035)); lx = e.clientX; ly = e.clientY;
+      camYaw -= dx * 0.0035; camPitch = Math.max(-1.35, Math.min(1.2, camPitch + dy * 0.0035)); lx = e.clientX; ly = e.clientY;
     }
   }
   hover(e);
@@ -2182,7 +2209,8 @@ let nearT = 0;
 // the haze lifts as the fly camera pulls back, so the whole model stays visible from far away
 function fitDistance(d) {
   const k = Math.min(1, Math.max(0, (d - 500) / 900));
-  scene.fog.near = 900 + k * (d + 3000); scene.fog.far = 3000 + k * (d + 7000);
+  const v = WX ? WX.state.vis + (1 - WX.state.vis) * k : 1; // fog and heavy weather pull the haze in; zooming far out clears it
+  scene.fog.near = (900 + k * (d + 3000)) * v * v; scene.fog.far = (3000 + k * (d + 7000)) * v;
   const near = d > 900 ? 3 : 0.5, far = Math.max(4000, d + 7000); // a nearer limit would cut off the far side
   if (near !== camera.near || Math.abs(far - camera.far) > 50) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }
 }
@@ -2232,13 +2260,14 @@ function tick() {
     P.root.position.copy(player.pos); P.root.rotation.y = player.heading;
     // chase camera with collision
     const head = tmp.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
-    const dir = new THREE.Vector3(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
+    const low = Math.max(camPitch, -0.05); // past level, the camera stays put and tilts up to the sky
+    const dir = new THREE.Vector3(Math.sin(camYaw) * Math.cos(low), Math.sin(low), Math.cos(camYaw) * Math.cos(low));
     camRay.set(head, dir); camRay.far = camDist;
     const hit = camRay.intersectObjects(pickables, false)[0];
     const dist = hit ? Math.max(1.2, hit.distance - 0.4) : camDist;
     camera.position.copy(head).addScaledVector(dir, dist);
     const cg = groundAt(camera.position.x, camera.position.z) + 0.4; if (camera.position.y < cg) camera.position.y = cg;
-    camera.lookAt(head.x, head.y, head.z);
+    camera.lookAt(head.x, head.y + Math.tan(low - camPitch) * dist, head.z);
     sun.position.copy(player.pos).addScaledVector(sunDir, 600); sun.target.position.copy(player.pos);
     if ((nearT += dt) > 0.5) { nearT = 0; const n = nearestName(); nearEl.textContent = n; nearEl.style.display = n ? 'block' : 'none'; }
   } else {
@@ -2250,6 +2279,7 @@ function tick() {
     orbit.update();
     sun.position.set(0, 0, 0).addScaledVector(sunDir, 600); sun.target.position.set(0, 0, 0);
   }
+  if (WX) WX.update(dt);
   fitDistance(mode === 'play' ? 0 : camera.position.distanceTo(orbit.target));
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
@@ -2383,6 +2413,7 @@ let m_; import('./oakland.js').then((m) => (m_ = m).buildOakland({ THREE, mergeG
     window.__chatham = c;
   });
 }).catch((e) => console.warn('surroundings failed to load', e));
+import('./weather.js').then((m) => { WX = window.__wx = m.initWeather({ THREE, scene, renderer, camera, sun, hemi, sky, sunDir, hud: document.getElementById('hud'), groundAt, lawnAt }); }).catch((e) => console.warn('weather failed to load', e));
 window.__cmu = { groundAt, surfaceAt, collide, bridgeClamp, camera, orbit, VIEWS, centroids, scene, renderer, setMode, player, get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, set camDist(v) { camDist = v; } };
 </script>
 <script>if(/^(localhost|127.0.0.1)$/.test(location.hostname)){const s=document.createElement("script");s.src="/hub/switcher.js";document.body.appendChild(s)}</script></body>

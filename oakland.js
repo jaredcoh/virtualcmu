@@ -345,11 +345,12 @@ for (const r of data.roads) { if (!MOTOR.includes(r.k) || r.p.length < 2 || r.p.
   const list = data.trees.filter(([x, z, h, cr]) => cr >= h * 0.1 && !solids.some((p) => Math.abs(p[0][0] - x) < 60 && pin(x, z, p)) && !BR.some((br) => pin(x, z, br.p)));
   const unit = new THREE.CylinderGeometry(0.16, 0.26, 1, 5).translate(0, 0.5, 0), trunks = new THREE.InstancedMesh(unit, new THREE.MeshStandardMaterial({ color: '#5b4a3c', roughness: 1 }), list.length);
   const mats = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true }), parts = shapes.map(() => []);
+  mats.userData.leaves = 'deciduous';
   list.forEach((t, i) => parts[Math.floor(hash(t[0] + 't' + t[1]) * 3)].push(i));
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
   const meshes = parts.map((ids, k) => { const m = new THREE.InstancedMesh(shapes[k], mats, ids.length); ids.forEach((i, n) => { const [x, z, h, cr] = list[i], g = terrAt(x, z), r = Math.max(cr, h * 0.22), u = hash(i + 'c');
       m.setMatrixAt(n, M.compose(new THREE.Vector3(x, g + h * 0.66, z), q, new THREE.Vector3(r, h * 0.33, r))); m.setColorAt(n, col.setHSL(0.2 + k * 0.035 + u * 0.03, 0.42, 0.24 + u * 0.1));
-      trunks.setMatrixAt(i, M.compose(new THREE.Vector3(x, g - 0.2, z), q, new THREE.Vector3(1, h * 0.5, 1))); }); m.castShadow = true; return m; });
+      trunks.setMatrixAt(i, M.compose(new THREE.Vector3(x, g - 0.2, z), q, new THREE.Vector3(1, h * 0.5, 1))); }); m.castShadow = true; m.userData.light = true; return m; });
   scene.add(trunks, ...meshes);
 }
 
