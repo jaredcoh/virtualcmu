@@ -154,7 +154,7 @@ const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.deg
 su.sunPosition.value.copy(sunDir);
 
 const hemi = new THREE.HemisphereLight(0xdbe9ff, 0x6b6a52, 1.1); scene.add(hemi);
-let WX = null; // sky, seasons and live weather (weather.js)
+let WX = null, STREETS = null, BUSES = null; // sky and weather (weather.js), avenues and signals (streets.js), live buses (buses.js)
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
 sun.position.copy(sunDir).multiplyScalar(600);
 sun.castShadow = true;
@@ -2280,6 +2280,8 @@ function tick() {
     sun.position.set(0, 0, 0).addScaledVector(sunDir, 600); sun.target.position.set(0, 0, 0);
   }
   if (WX) WX.update(dt);
+  if (STREETS) STREETS.update();
+  if (BUSES) BUSES.update(dt, WX ? WX.state.night : 0);
   fitDistance(mode === 'play' ? 0 : camera.position.distanceTo(orbit.target));
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
@@ -2411,9 +2413,11 @@ let m_; import('./oakland.js').then((m) => (m_ = m).buildOakland({ THREE, mergeG
     if (b) { const cx = b.outer.reduce((a, q) => a + q[0], 0) / b.outer.length, cz = b.outer.reduce((a, q) => a + q[1], 0) / b.outer.length;
       centroids['Chatham University'] = [cx, cz, c.terrAt(cx, cz), c.terrAt(cx, cz) + 20, b.outer]; addView('Chatham University', 'Chatham University', 220, 55, 0.7); }
     window.__chatham = c;
+    return import('./streets.js').then((m) => m.initStreets({ THREE, mergeGeometries, scene, groundAt, decks, circles })).then((s) => { STREETS = window.__streets = s; });
   });
 }).catch((e) => console.warn('surroundings failed to load', e));
 import('./weather.js').then((m) => { WX = window.__wx = m.initWeather({ THREE, scene, renderer, camera, sun, hemi, sky, sunDir, hud: document.getElementById('hud'), groundAt, lawnAt }); }).catch((e) => console.warn('weather failed to load', e));
+import('./buses.js').then((m) => { BUSES = window.__buses = m.initBuses({ THREE, scene, surfaceAt, groundAt, hud: document.getElementById('hud') }); }).catch((e) => console.warn('buses failed to load', e));
 window.__cmu = { groundAt, surfaceAt, collide, bridgeClamp, camera, orbit, VIEWS, centroids, scene, renderer, setMode, player, get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, set camPitch(v) { camPitch = v; }, set camDist(v) { camDist = v; } };
 </script>
 <script>if(/^(localhost|127.0.0.1)$/.test(location.hostname)){const s=document.createElement("script");s.src="/hub/switcher.js";document.body.appendChild(s)}</script></body>

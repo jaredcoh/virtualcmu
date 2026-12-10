@@ -302,8 +302,11 @@ const ribbon = (pts, w, lift, off, col, cache) => { const P = []; for (let i = 0
     for (const sd of [-1, 1]) { const x = cx + nx * sd * w / 2, z = cz + nz * sd * w / 2; pos.push(x, (BR.some((br) => pin(x, z, br.p) && Math.abs(dx * br.u[0] + dz * br.u[1]) < 0.75) ? terrAt(x, z) : groundAt(x, z)) + lift, z); } if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); } }
   const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gm.setIndex(idx); gm.computeVertexNormals(); const m = new THREE.Mesh(gm, mat(col, cache)); m.receiveShadow = true; scene.add(m); return m; };
 const rdM = {}; const MOTOR = ['primary', 'secondary', 'secondary_link', 'primary_link', 'residential', 'tertiary', 'service', 'unclassified'];
-for (const r of data.roads) { if (!MOTOR.includes(r.k) || r.p.length < 2 || r.p.some(([x, z]) => x > BOX[0] && x < BOX[2] && z > BOX[1] && z < BOX[3])) continue; ribbon(r.p, r.w, 0.07, 0, '#4b4b4f', rdM); if (r.k !== 'service') for (const sd of [-1, 1]) ribbon(r.p, 0.35, 0.16, sd * (r.w / 2 + 0.1), '#c4c1b8', rdM);
-  if (['tertiary', 'secondary', 'primary'].includes(r.k)) ribbon(r.p, 0.18, 0.09, 0, '#e3b93a', rdM); }
+const onCampus = ([x, z]) => x > BOX[0] && x < BOX[2] && z > BOX[1] && z < BOX[3];
+const outside = (p) => { const runs = []; let run = []; for (let i = 0; i < p.length - 1; i++) { const [ax, az] = p[i], [bx, bz] = p[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 4)); // keep only what lies off campus
+    for (let k = i ? 1 : 0; k <= n; k++) { const q = [ax + (bx - ax) * k / n, az + (bz - az) * k / n]; if (!onCampus(q)) run.push(q); else { if (run.length > 1) runs.push(run); run = []; } } } if (run.length > 1) runs.push(run); return runs; };
+for (const road of data.roads) { if (!MOTOR.includes(road.k) || road.p.length < 2) continue; for (const part of outside(road.p)) { const r = { ...road, p: part }; ribbon(r.p, r.w, 0.07, 0, '#4b4b4f', rdM); if (r.k !== 'service') for (const sd of [-1, 1]) ribbon(r.p, 0.35, 0.16, sd * (r.w / 2 + 0.1), '#c4c1b8', rdM);
+  if (['tertiary', 'secondary', 'primary'].includes(r.k)) ribbon(r.p, 0.18, 0.09, 0, '#e3b93a', rdM); } }
 // bridge structures
 { const M = (c, r = 0.9) => new THREE.MeshStandardMaterial({ color: c, roughness: r, side: THREE.DoubleSide }), conc = M('#a9a398'), tan = M('#b3a68f'), rust = M('#4a3a33', 0.6), steel = M('#8a744e', 0.55);
   const beam = (p, q, w, h, m) => { const d = new THREE.Vector3().subVectors(q, p), k = new THREE.Mesh(new THREE.BoxGeometry(w, h, d.length()), m); k.position.addVectors(p, q).multiplyScalar(0.5); k.lookAt(q); k.castShadow = k.receiveShadow = true; scene.add(k); };
