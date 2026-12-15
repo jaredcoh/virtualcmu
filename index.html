@@ -1927,11 +1927,11 @@ function bridgeClamp(p) {
 // ---------- the player ----------
 function makePerson() {
   const root = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: '#c9946f', roughness: 0.7 });
-  const hoodie = new THREE.MeshStandardMaterial({ color: '#b5121b', roughness: 0.85 });
+  const skin = new THREE.MeshStandardMaterial({ color: '#dcae92', roughness: 0.7 });
+  const hoodie = new THREE.MeshStandardMaterial({ color: '#25272b', roughness: 0.85 });
   const jeans = new THREE.MeshStandardMaterial({ color: '#2f4766', roughness: 0.9 });
   const shoe = new THREE.MeshStandardMaterial({ color: '#f1f1f1', roughness: 0.6 });
-  const hair = new THREE.MeshStandardMaterial({ color: '#2b1d14', roughness: 0.9 });
+  const hair = new THREE.MeshStandardMaterial({ color: '#35241a', roughness: 0.9 });
   const pack = new THREE.MeshStandardMaterial({ color: '#2a2a2e', roughness: 0.8 });
   const limb = (r, len, mat) => { const g = new THREE.CapsuleGeometry(r, len, 4, 10); g.translate(0, -len / 2 - r, 0); return new THREE.Mesh(g, mat); };
   const hips = new THREE.Group(); hips.position.y = 0.95; root.add(hips);
@@ -1939,6 +1939,8 @@ function makePerson() {
   const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.16), pack); backpack.position.set(0, 0.42, -0.2); hips.add(backpack);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 16), skin); head.position.y = 0.8; head.scale.set(0.95, 1.08, 1); hips.add(head);
   const hairM = new THREE.Mesh(new THREE.SphereGeometry(0.137, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hair); hairM.position.y = 0.815; hairM.rotation.x = -0.25; hips.add(hairM);
+  const stub = new THREE.Mesh(new THREE.SphereGeometry(0.134, 20, 10, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.55, Math.PI * 0.3), new THREE.MeshStandardMaterial({ color: '#4a3a30', roughness: 1, transparent: true, opacity: 0.55 })); stub.position.set(0, 0.8, 0.002); hips.add(stub); // short stubble
+  const quiff = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.12), hair); quiff.position.set(0, 0.9, 0.06); quiff.rotation.x = -0.5; hips.add(quiff);
   const mkArm = (s) => { const sh = new THREE.Group(); sh.position.set(0.27 * s, 0.6, 0); const up = limb(0.065, 0.24, hoodie); sh.add(up); const el = new THREE.Group(); el.position.y = -0.37; sh.add(el); const fo = limb(0.055, 0.22, hoodie); el.add(fo); const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), skin); hand.position.y = -0.34; el.add(hand); hips.add(sh); return { sh, el }; };
   const mkLeg = (s) => { const hp = new THREE.Group(); hp.position.set(0.11 * s, 0, 0); const th = limb(0.085, 0.33, jeans); hp.add(th); const kn = new THREE.Group(); kn.position.y = -0.47; hp.add(kn); const sh = limb(0.07, 0.32, jeans); kn.add(sh); const ft = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.26), shoe); ft.position.set(0, -0.44, 0.05); kn.add(ft);
     const sk = new THREE.Group(); sk.position.set(0, -0.5, 0.05); sk.visible = false; kn.add(sk); // moon skates: glowing deck with two wheels
